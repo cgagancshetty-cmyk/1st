@@ -1,6 +1,11 @@
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
 
 from infodiff import epidemic, network
 from infodiff.backtest import backtest, summarise
@@ -108,3 +113,21 @@ def test_one_step_blocks_match_per_step_counts():
     plain = model.predict(e, 30)
     e.ends = np.arange(1, 121)
     assert np.isclose(model.predict(e, 30).remaining, plain.remaining)
+
+
+def test_story_needs_three_sites_and_must_be_new():
+    import headline_events as h
+    t0 = pd.Timestamp("2026-12-07 16:00", tz="UTC")
+    def table(items):
+        f = pd.DataFrame(items, columns=["minute", "site", "title"])
+        f["published"] = t0 + pd.to_timedelta(f["minute"], unit="min")
+        f["words"] = [h.main_words(x, "BA") for x in f["title"]]
+        return f
+    a = "Boeing wins huge Pentagon tanker contract"
+    b = "Pentagon hands Boeing huge tanker contract win"
+    files = pd.DatetimeIndex([t0, t0 + pd.Timedelta("15min")])
+    good = table([(0, "x", a), (0, "y", b), (15, "z", a)])
+    assert h.first_story(good, files)[0] == files[1]
+    assert h.first_story(table([(0, "x", a)] * 5), files) is None
+    old = table([(-120, "w", a), (0, "x", a), (0, "y", b), (15, "z", a)])
+    assert h.first_story(old, files) is None

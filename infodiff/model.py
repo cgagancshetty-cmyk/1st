@@ -26,13 +26,15 @@ class Forecast:
 
 
 class DiffusionModel:
-    def __init__(self, steps=120, use_mentions=True, scales=(50, 2000)):
-        """scales: smallest and largest likely number of extra mentions in total."""
+    def __init__(self, steps=120, use_mentions=True, scales=(50, 2000),
+                 start_max=0.05):
+        """scales: smallest and largest likely number of extra mentions in total.
+        start_max: largest share that may already know when the event starts."""
         self.steps = steps
         self.use_mentions = use_mentions
         beta = np.geomspace(0.03, 1.0, 18)
         ratio = np.array([0.0, 0.2, 0.45, 0.7])        # gamma / beta
-        i0 = np.geomspace(0.0005, 0.05, 7)
+        i0 = np.geomspace(0.0005, start_max, 7)
         scale = np.geomspace(*scales, 9) if use_mentions else np.array([1.0])
         b, q, i, c = (g.ravel() for g in
                       np.meshgrid(beta, ratio, i0, scale, indexing="ij"))

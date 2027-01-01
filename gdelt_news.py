@@ -59,8 +59,8 @@ PATTERNS = {k: re.compile(rf"(?<!\w)(?:{v})(?!\w)") for k, v in NAMES.items()}
 TITLE = re.compile(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>")
 
 
-def count_file(stamp):
-    """Return (publish time, {ticker: articles}) for one file, None if missing."""
+def read_file(stamp):
+    """Return (publish time, [(title, organisations, website)]), None if missing."""
     for attempt in range(3):
         try:
             with urllib.request.urlopen(
@@ -79,7 +79,7 @@ def count_file(stamp):
     published = pd.Timestamp(parsedate_to_datetime(when))
     if abs(published - stamp) > pd.Timedelta("1h"):
         raise RuntimeError(f"{stamp}: publish time {published} can't be trusted")
-    counts, seen = dict.fromkeys(NAMES, 0), set()
+    articles, seen = [], set()
     with zipfile.ZipFile(io.BytesIO(body)) as z:
         text = z.read(z.namelist()[0]).decode("utf-8", "replace")
     for line in text.split("\n"):
@@ -88,10 +88,18 @@ def count_file(stamp):
             continue
         seen.add(cells[4])
         title = TITLE.search(cells[26])
-        words = f"{title[1] if title else ''} ; {cells[13]}".lower()
-        for ticker, pattern in PATTERNS.items():
-            counts[ticker] += bool(pattern.search(words))
-    return published, counts
+        articles.append((title[1].strip() if title else "", cells[13], cells[3]))
+    return published, articles
+
+
+def count_file(stamp):
+    """Return (publish time, {ticker: articles}) for one file, None if missing."""
+    found = read_file(stamp)
+    if found is None:
+        return None
+    words = [f"{title} ; {orgs}".lower() for title, orgs, _ in found[1]]
+    return found[0], {k: sum(bool(p.search(w)) for w in words)
+                      for k, p in PATTERNS.items()}
 
 
 def main():
