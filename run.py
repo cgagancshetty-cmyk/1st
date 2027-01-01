@@ -92,7 +92,7 @@ def plot_skill(tables, filename):
     plt.close(fig)
 
 
-def study(events, cost, label):
+def study(events, cost, label, scales=(50, 2000)):
     """First half trains, second half tests. CSV events must be oldest first."""
     half = len(events) // 2
     while half < len(events) and events[half].group and (
@@ -103,7 +103,7 @@ def study(events, cost, label):
     train, test = events[:half], events[half:]
     tables = {}
     for variant, use in (("price + mentions", True), ("price only", False)):
-        model = DiffusionModel(use_mentions=use).fit(train)
+        model = DiffusionModel(use_mentions=use, scales=scales).fit(train)
         trades = backtest(model, test, cost=cost)
         table = summarise(trades, train, test, cost=cost)
         print(f"\n{label} | {variant} | {len(train)} train, {len(test)} test, "
@@ -118,17 +118,25 @@ def study(events, cost, label):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--csv", help="event,step,mentions,price (oldest event first)")
+    ap.add_argument("--mentions", help="block counts: event,end_step,mentions "
+                    "(replaces the mentions in --csv)")
+    ap.add_argument("--label", default="Your data", help="name for the saved files")
     ap.add_argument("--events", type=int, default=400)
     ap.add_argument("--cost", type=float, default=0.10, help="round trip, percent")
     ap.add_argument("--seed", type=int, default=7)
     a = ap.parse_args()
+    if a.mentions and not a.csv:
+        ap.error("--mentions needs --csv for the prices")
     OUT.mkdir(exist_ok=True)
     if a.csv:
-        events = load_csv(a.csv)
+        events = load_csv(a.csv, mentions_path=a.mentions)
         if len(events) < 20:
             ap.error("need at least 20 events to train and test")
-        (_, table), _ = study(events, a.cost, "Your data")
-        plot_skill({"Your data": table}, "4_your_data_backtest.png")
+        # Articles are far rarer than posts or trades, so expect smaller totals.
+        scales = (1, 300) if a.mentions else (50, 2000)
+        (_, table), _ = study(events, a.cost, a.label, scales)
+        slug = a.label.replace(" ", "_").lower()
+        plot_skill({a.label: table}, f"4_{slug}_backtest.png")
         return
     rng = np.random.default_rng(a.seed)
     plot_epidemics()

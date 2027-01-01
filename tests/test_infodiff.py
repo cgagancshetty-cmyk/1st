@@ -87,3 +87,24 @@ def test_events_on_one_day_count_as_one_piece_of_evidence():
         e.group = "same day"
     row = summarise(trades, events[:10], test).iloc[0]
     assert np.isclose(row.low, row.high)
+
+
+def test_blocks_are_ignored_until_published():
+    rng = np.random.default_rng(0)
+    ends = np.array([10, 25, 40])
+    def event(counts):
+        return Event("b", np.array(counts, float), rets, 1.0, 0.1, ends=ends)
+    rets = rng.normal(0, 0.1, 120)
+    model = DiffusionModel(scales=(1, 300))
+    low, high = event([3, 2, 2]), event([3, 90, 90])
+    # Block 2 covers steps 0-24, so it is first known at the end of step 24.
+    assert model.predict(low, 23).spread == model.predict(high, 23).spread
+    assert model.predict(low, 24).spread != model.predict(high, 24).spread
+
+
+def test_one_step_blocks_match_per_step_counts():
+    e = make_events(1, np.random.default_rng(0))[0]
+    model = DiffusionModel()
+    plain = model.predict(e, 30)
+    e.ends = np.arange(1, 121)
+    assert np.isclose(model.predict(e, 30).remaining, plain.remaining)

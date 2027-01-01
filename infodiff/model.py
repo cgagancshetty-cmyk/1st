@@ -26,13 +26,14 @@ class Forecast:
 
 
 class DiffusionModel:
-    def __init__(self, steps=120, use_mentions=True):
+    def __init__(self, steps=120, use_mentions=True, scales=(50, 2000)):
+        """scales: smallest and largest likely number of extra mentions in total."""
         self.steps = steps
         self.use_mentions = use_mentions
         beta = np.geomspace(0.03, 1.0, 18)
         ratio = np.array([0.0, 0.2, 0.45, 0.7])        # gamma / beta
         i0 = np.geomspace(0.0005, 0.05, 7)
-        scale = np.geomspace(50, 2000, 9) if use_mentions else np.array([1.0])
+        scale = np.geomspace(*scales, 9) if use_mentions else np.array([1.0])
         b, q, i, c = (g.ravel() for g in
                       np.meshgrid(beta, ratio, i0, scale, indexing="ij"))
         self.beta, self.gamma, self.i0, self.scale = b, b * q, i, c
@@ -46,8 +47,16 @@ class DiffusionModel:
         """Log-likelihood of the mentions in steps 0..t under every curve."""
         if not self.use_mentions:
             return 0.0
-        m, r = event.mentions[:t + 1], self.r
-        mu = event.base + self.scale[:, None] * self.new[:, :t + 1]
+        r = self.r
+        if event.ends is None:
+            m, new = event.mentions[:t + 1], self.new[:, :t + 1]
+        else:                            # only blocks already published
+            ready = event.ends <= t + 1
+            if not ready.any():
+                return 0.0
+            m = event.mentions[ready]
+            new = np.diff(self.heard[:, event.ends[ready] - 1], axis=1, prepend=0.0)
+        mu = event.base + self.scale[:, None] * new
         return (r * np.log(r / (r + mu)) + m * np.log(mu / (r + mu))).sum(1) + (
             gammaln(m + r) - gammaln(r) - gammaln(m + 1)).sum()
 

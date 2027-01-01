@@ -16,6 +16,10 @@ class Event:
     base: float                 # normal mentions per step before the news
     sigma: float                # normal price noise per step, in percent
     group: str = ""             # events sharing a group (e.g. a day) are related
+    # For mentions that arrive in blocks (GDELT: every 15 minutes). Block k holds
+    # mentions[k] and is known once ends[k] steps have finished. None means one
+    # count per step.
+    ends: np.ndarray | None = None
 
 
 def make_events(n_events, rng, world="slow", steps=120, pre=60, people=2000):
@@ -52,17 +56,23 @@ def make_events(n_events, rng, world="slow", steps=120, pre=60, people=2000):
     return events
 
 
-def load_csv(path, pre=60, steps=120):
+def load_csv(path, pre=60, steps=120, mentions_path=None):
     """Load real events. Columns: event, step, mentions, price.
 
     Steps must be evenly spaced, with step 0 the one where the news came out
     and steps -pre .. -1 before it. An optional `group` column (e.g. the date)
     marks events that may move together.
+
+    mentions_path: optional CSV of block counts (event, end_step, mentions) that
+    replaces the mentions column. Blocks with end_step <= 0 set the normal level.
     """
     frame = pd.read_csv(path)
     missing = {"event", "step", "mentions", "price"} - set(frame.columns)
     if missing:
         raise ValueError(f"{path}: missing columns {sorted(missing)}")
+    blocks = None
+    if mentions_path:
+        blocks = dict(list(pd.read_csv(mentions_path).groupby("event")))
     events = []
     for name, rows in frame.groupby("event", sort=False):
         if rows["step"].duplicated().any():
@@ -77,7 +87,19 @@ def load_csv(path, pre=60, steps=120):
         sigma = returns.loc[:-1].std()
         if not sigma > 0:
             raise ValueError(f"{name}: price never moves before the news")
-        events.append(Event(str(name), rows["mentions"].loc[0:].to_numpy(float),
-                            returns.loc[0:].to_numpy(),
-                            max(rows["mentions"].loc[:-1].mean(), 0.1), sigma, group))
+        counts, ends = rows["mentions"].loc[0:].to_numpy(float), None
+        base = max(rows["mentions"].loc[:-1].mean(), 0.1)
+        if blocks is not None:
+            if name not in blocks:
+                raise ValueError(f"{name}: not in {mentions_path}")
+            b = blocks[name].sort_values("end_step")
+            before, after = b[b["end_step"] <= 0], b[b["end_step"] > 0]
+            if before.empty or after.empty:
+                raise ValueError(f"{name}: needs blocks before and after the news")
+            counts = after["mentions"].to_numpy(float)
+            ends = after["end_step"].to_numpy(int)
+            # Adding 0.5 stops "no articles yet" from meaning "never any".
+            base = (before["mentions"].sum() + 0.5) / len(before)
+        events.append(Event(str(name), counts, returns.loc[0:].to_numpy(),
+                            base, sigma, group, ends))
     return events
