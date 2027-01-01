@@ -82,15 +82,16 @@ Ideas from published research:
   infodiff/events.py      makes simulated events and loads CSV files
   infodiff/model.py       THE MAIN MODEL: learns, then forecasts
   infodiff/backtest.py    tests forecasts and trading profit after costs
-  demo/                   interactive web page: open demo/index.html in a browser
-                          (python demo/build.py rebuilds it)
+  docs/index.html         the project website: open it in a browser
+  demo/index.html         the simulator from the website, on its own
+  demo/build.py           rebuilds both pages (from site.html and template.html)
   run.py                  runs everything and saves tables and charts
   real_data.py            downloads the real data and runs the Higgs test
   gdelt_news.py           counts real news articles about each stock event
   headline_events.py      finds breaking news stories, then checks the prices
   data/small_companies.csv   590 small US companies and their search names
   daily_drift.py          tests for price drift over days (10 years of data)
-  tests/                  17 automatic tests
+  tests/                  18 automatic tests
   results/                saved tables, charts and the run log
   requirements.txt        the library list
 
@@ -124,6 +125,15 @@ Step 4. Forecast.
   It averages all curves, weighted by how well they fit, and reports:
     - the share of the eventual audience reached so far
     - the expected price move still to come, and how unsure it is
+
+How it is kept fast: everything the model needs is a running total. The first
+version added up the whole story again at every step. Now each step only adds
+what is new, the 504 curves are stored once instead of once per mention scale,
+and training works out each event's totals once and reuses them in every round.
+Timed on one computer, 118 forecasts of one story went from 471 to 29
+milliseconds and training on 200 events from 10.6 to 2.4 seconds (training also
+uses several processor cores). The answers are the same to at least 11 decimal
+places. Forecasting a single step once is not sped up as much.
 
 Why average instead of picking the best curve? Early on, many different curves
 fit equally well. Picking one gives wild answers. Averaging gives cautious ones.

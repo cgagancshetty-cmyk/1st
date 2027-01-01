@@ -13,7 +13,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 h1,h2{font-family:"Libre Caslon Text",Georgia,serif;font-weight:400;line-height:1.1;margin:0 0 10px;text-wrap:balance}
 h1{font-size:clamp(30px,4.4vw,46px)}h2{font-size:clamp(24px,3vw,32px)}p{margin:0 0 12px;max-width:68ch}
 .soft{color:var(--soft)}small{font-size:14px}
-.top{display:grid;gap:20px 32px;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+/*SIM*/.top{display:grid;gap:20px 32px;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
 .crowd{background:var(--field);color:#fff;padding:16px;border-radius:4px;display:flex;flex-direction:column}
 .crowd canvas{width:100%;flex:1 1 0;min-height:280px;display:block;margin:8px 0}
 .crowd b{font:400 40px/1 "Libre Caslon Text",Georgia,serif}
@@ -32,7 +32,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal);margin:0 10
 .row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 20px}
 .knobs{display:grid;gap:8px 40px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .knobs label{display:flex;justify-content:space-between;gap:12px;font-weight:500}.knobs output{color:var(--teal);white-space:nowrap}
-.real{background:var(--field);color:#fff}.real .in{display:grid;gap:24px 48px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
+/*/SIM*/.real{background:var(--field);color:#fff}.real .in{display:grid;gap:24px 48px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center}
 .bar{margin-bottom:14px}.bar i{display:block;height:34px;background:#8fdde0;margin-top:4px}
 @media(max-width:820px){.top,.real .in{grid-template-columns:minmax(0,1fr)}.crowd canvas{flex:none;height:300px}}
 @media(max-width:560px){.knobs{grid-template-columns:minmax(0,1fr)}#price{height:270px}.time button{padding:8px 14px}}
@@ -40,7 +40,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal);margin:0 10
 <main class="band"><div class="in">
 <h1>How news moves prices</h1>
 <p class="soft">A story spreads through 2,000 people and the price follows. Press play, or drag the timeline, and see how well the model guesses what comes next.</p>
-<div class="top">
+<!--SIM--><div class="top">
 <section class="crowd" aria-label="The crowd"><div><b id="share"></b> have heard the story</div>
 <canvas id="dots" role="img" aria-label="2,000 dots, one for each person. Dots light up as people hear the story."></canvas>
 <small>Each dot is a person. The best-connected sit in the middle. Bright dots are still talking about it.</small></section>
@@ -51,9 +51,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal);margin:0 10
 <label class="check"><input type="checkbox" id="future" checked>Show what really happens next</label>
 <div class="says" aria-live="off"><div>The model thinks this much of the audience has heard<b id="guess"></b><small class="soft" id="truth"></small></div>
 <div>The model expects the price to move another<b id="left"></b><small class="soft" id="got"></small></div></div>
-</section></div></div></main>
+</section></div><!--/SIM--></div></main>
 <section class="band set"><div class="in"><h2>Change the story</h2>
-<div class="row" id="presets"></div>
+<!--SET--><div class="row" id="presets"></div>
 <div class="knobs">
 <div><label for="speed">How fast it spreads<output id="o-speed"></output></label><input type="range" id="speed" min="4" max="20"></div>
 <div><label for="bore">How quickly people lose interest<output id="o-bore"></output></label><input type="range" id="bore" min="0" max="80" step="5"></div>
@@ -61,7 +61,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--teal);margin:0 10
 <div><label for="noise">Random price noise<output id="o-noise"></output></label><input type="range" id="noise" min="2" max="30"></div>
 </div>
 <div class="row"><button id="new">Try another crowd</button></div>
-<p class="soft"><small>Everything above is simulated. The forecast comes from the project's real model, trained on 400 simulated stories. It sees only the prices and posts up to the line on the chart, plus the normal level of each. It never sees your settings.</small></p>
+<p class="soft"><small>Everything above is simulated. The forecast comes from the project's real model, trained on 400 simulated stories. It sees only the prices and posts up to the line on the chart, plus the normal level of each. It never sees your settings.</small></p><!--/SET-->
 </div></section>
 <section class="band real"><div class="in"><div><h2>Real stocks don't wait for the crowd</h2>
 <p>The model works when prices follow the news slowly. On real stocks it found no edge in five tests. In the largest, 2,136 big news days at small US companies, the whole move was over within about a day.</p>
@@ -85,15 +85,18 @@ for(const b of geom(.03,1,18))for(const q of[0,.2,.45,.7])for(const i0 of geom(.
   curves.push(heard);
 }
 const scales=geom(50,2000,9);
+function totals(ev,t){ /* Running totals: each new step only adds to the last one. */
+  const C=curves.length,r=SET.r,T=ev.totals||(ev.totals=[]);
+  for(let k=T.length;k<=t;k++){const old=T[k-1],xx=old?old.xx.slice():new Float64Array(C),xy=old?old.xy.slice():new Float64Array(C),posts=old?old.posts.slice():new Float64Array(C*9),y=ev.mentions[k];
+    for(let c=0;c<C;c++){const h=curves[c],x=h[k]-(k?h[k-1]:0);if(k){xx[c]+=x*x;xy[c]+=x*ev.returns[k]}
+      for(let j=0;j<9;j++){const mu=ev.base+scales[j]*x;posts[c*9+j]+=y*Math.log(mu)-(r+y)*Math.log(r+mu)}}
+    T.push({xx,xy,posts})}
+  return T[t]}
 function forecast(ev,t){
-  const s2=ev.sigma**2,r=SET.r,C=curves.length,L=new Float64Array(C*9),mean=new Float64Array(C),vr=new Float64Array(C);let top=-Infinity;
-  for(let c=0;c<C;c++){const h=curves[c];let xx=0,xy=0;
-    for(let k=1;k<=t;k++){const x=h[k]-h[k-1];xx+=x*x;xy+=x*ev.returns[k]}
-    const v=1/(1/SET.tau2+xx/s2),m=v*xy/s2;mean[c]=m;vr[c]=v;
+  const{xx,xy,posts}=totals(ev,t),s2=ev.sigma**2,C=curves.length,L=new Float64Array(C*9),mean=new Float64Array(C),vr=new Float64Array(C);let top=-Infinity;
+  for(let c=0;c<C;c++){const v=1/(1/SET.tau2+xx[c]/s2),m=v*xy[c]/s2;mean[c]=m;vr[c]=v;
     const fit=.5*Math.log(v/SET.tau2)+.5*m*m/v;
-    for(let j=0;j<9;j++){let l=fit+SET.prior[c*9+j]/100;
-      for(let k=0;k<=t;k++){const mu=ev.base+scales[j]*(h[k]-(k?h[k-1]:0)),y=ev.mentions[k];l+=y*Math.log(mu)-(r+y)*Math.log(r+mu)}
-      L[c*9+j]=l;if(l>top)top=l}}
+    for(let j=0;j<9;j++){const l=fit+SET.prior[c*9+j]/100+posts[c*9+j];L[c*9+j]=l;if(l>top)top=l}}
   const w=new Float64Array(C);let sum=0;
   for(let c=0;c<C;c++)for(let j=0;j<9;j++){const e=Math.exp(L[c*9+j]-top);w[c]+=e;sum+=e}
   const keep=[];let spread=0;
@@ -103,7 +106,6 @@ function forecast(ev,t){
     path.push([k,a,1.2816*Math.sqrt(Math.max(b-a*a,0)+s2*(k-t))])}
   return{spread,remaining:path.at(-1)[1],path};
 }
-window.diffusionDemo={forecast};
 
 /* The crowd: a network where a few people have very many connections. */
 const crowd=seed=>{const r=rand(seed),near=Array.from({length:N},()=>[]),ends=[];
@@ -115,8 +117,7 @@ const crowd=seed=>{const r=rand(seed),near=Array.from({length:N},()=>[]),ends=[]
 const PRE=[['Slow rumour',{speed:8,bore:5,worth:6,noise:8},0],['Viral story',{speed:20,bore:10,worth:-7,noise:8},0],['Fizzles out',{speed:5,bore:70,worth:6,noise:8},0],['Real-stock style',{speed:10,bore:10,worth:6,noise:8},1]];
 const S={seed:11,t:35,instant:0,future:true,...PRE[0][1],preset:0};
 let net,netSeed,ev,view,playing=0,memo=-1;
-function simulate(){
-  if(netSeed!==S.seed){net=crowd(S.seed);netSeed=S.seed}
+function story(S,net){
   const r=rand(S.seed+1),p=S.speed/1000,g=S.bore/1000,at=new Int16Array(N).fill(999),end=new Int16Array(N).fill(999),fresh=new Array(STEPS).fill(0);
   let active=[];while(active.length<15){const a=r()*N|0;if(at[a]===999){at[a]=0;active.push(a);fresh[0]++}}
   for(let t=1;t<STEPS;t++){const add=[],stay=[];
@@ -125,13 +126,15 @@ function simulate(){
   const q=rand(S.seed+2),z=rand(S.seed+3),sigma=S.noise/100,base=3;
   const returns=fresh.map((n,t)=>(S.instant?(t?0:S.worth):S.worth*n/N)+sigma*normal(z));
   const mentions=fresh.map(n=>poisson(base+.3*n,q));
-  let a=0,b=0;ev={at,end,returns,mentions,base,sigma,price:returns.map(x=>a+=x),heard:fresh.map(n=>b+=n/N)};memo=-1}
+  let a=0,b=0;return{at,end,returns,mentions,base,sigma,price:returns.map(x=>a+=x),heard:fresh.map(n=>b+=n/N)}}
+function simulate(){if(netSeed!==S.seed){net=crowd(S.seed);netSeed=S.seed}ev=story(S,net);memo=-1}
 
-const ctx=$('dots').getContext('2d');
-function dots(){const c=$('dots'),d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;
-  c.width=W*d;c.height=H*d;ctx.setTransform(d,0,0,d,W*d/2,H*d/2);const R=Math.min(W,H)/2-4;
+function paintCrowd(c,net,ev,t,cover){const ctx=c.getContext('2d'),d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;if(!W)return;
+  c.width=W*d;c.height=H*d;ctx.setTransform(d,0,0,d,W*d/2,H*d/2);const R=cover?Math.max(W,H)*.56:Math.min(W,H)/2-4;
   const paint=(test,fill,grow)=>{ctx.fillStyle=fill;ctx.beginPath();for(let i=0;i<N;i++)if(test(i)){const[x,y]=net.spot[i],s=Math.min(1.5+Math.sqrt(net.near[i].length)*.28,5)*R/210*grow;ctx.moveTo(x*R+s,y*R);ctx.arc(x*R,y*R,s,0,7)}ctx.fill()};
-  paint(i=>ev.at[i]>S.t,'rgba(255,255,255,.2)',1);paint(i=>ev.at[i]<=S.t&&ev.end[i]<=S.t,'#6fb3b6',1);paint(i=>ev.at[i]<=S.t&&ev.end[i]>S.t,'#fff',1.15)}
+  paint(i=>ev.at[i]>t,'rgba(255,255,255,.2)',1);paint(i=>ev.at[i]<=t&&ev.end[i]<=t,'#6fb3b6',1);paint(i=>ev.at[i]<=t&&ev.end[i]>t,'#fff',1.15)}
+const dots=()=>paintCrowd($('dots'),net,ev,S.t);
+window.diffusionDemo={forecast,crowd,story,paintCrowd};
 function charts(){
   const box=$('price'),W=box.clientWidth,H=box.clientHeight;if(!W)return;
   const l=46,right=14,y0=26,low=H-24,x=k=>l+k/(STEPS-1)*(W-l-right),now=ev.price[S.t];
@@ -169,7 +172,7 @@ $('t').oninput=e=>{stop();S.t=+e.target.value;draw()};
 $('future').onchange=e=>{S.future=e.target.checked;draw()};
 $('new').onclick=()=>{S.seed=1+Math.random()*1e6|0;redo()};
 $('play').onclick=()=>{if(playing)stop();else{if(S.t>=117)S.t=1;playing=setInterval(()=>{if(S.t>=117)stop();else S.t++;draw()},110)}draw()};
-$('bars').innerHTML=[['By the end of day 1',15.7],['By day 40',15.5]].map(([n,v])=>`<div class="bar">${n}: <strong>${v}%</strong><i style="width:${v/16*100}%"></i></div>`).join('');
+/*BARS*/$('bars').innerHTML=[['By the end of day 1',15.7],['By day 40',15.5]].map(([n,v])=>`<div class="bar">${n}: <strong>${v}%</strong><i style="width:${v/16*100}%"></i></div>`).join('');/*/BARS*/
 const start=d=>{if(d&&d.seed)Object.assign(S,d);redo();const ro=new ResizeObserver(()=>{dots();charts()});ro.observe($('price'));ro.observe($('dots'))};
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({...S}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
