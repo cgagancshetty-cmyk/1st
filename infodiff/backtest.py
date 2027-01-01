@@ -7,8 +7,7 @@ def backtest(model, events, times=(5, 10, 20, 30, 45, 60), cost=0.10):
     """One row per event and decision time. `cost` is round trip, percent."""
     rows = []
     for e in events:
-        for t in times:
-            f = model.predict(e, t)
+        for t, f in zip(times, model.predict_many(e, times)):
             actual = e.returns[t + 1:].sum()
             side = np.sign(f.remaining) * (abs(f.remaining) > cost)
             rows.append(dict(event=e.name, t=t, predicted=f.remaining,

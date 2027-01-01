@@ -60,7 +60,7 @@ def plot_event(model, events):
     t = 20
     f = model.predict(e, t)
     price = np.cumsum(np.r_[0.0, e.returns[1:]])
-    w, mean, _, _ = model._posterior(e, t)
+    _, w, mean, _ = next(model._posteriors(e, [t]))
     path = (w * mean) @ (model.heard - model.heard[:, [t]])
     fig, (a, b) = plt.subplots(1, 2, figsize=(12, 4))
     a.bar(range(len(e.mentions)), e.mentions, color=GREY, width=1.0)

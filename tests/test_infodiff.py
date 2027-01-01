@@ -157,3 +157,15 @@ def test_first_step_model_learns_how_much_the_jump_covered():
         jump = Event("j", np.zeros(41), np.r_[10 * covered, np.zeros(40)], 1.0, 0.5)
         jump.returns[1] = 10 * (1 - covered) / 20
         assert model.predict(jump, 1).remaining == pytest.approx(10 * left, abs=2)
+
+
+def test_one_pass_forecasts_match_separate_ones():
+    events = make_events(8, np.random.default_rng(2))
+    model = DiffusionModel().fit(events[:6], rounds=2)
+    times = (40, 5, 20)
+    together = model.predict_many(events[7], times)
+    for t, f in zip(times, together):
+        alone = model.predict(events[7], t)
+        assert np.isclose(f.remaining, alone.remaining, rtol=1e-9)
+        assert np.isclose(f.remaining_sd, alone.remaining_sd, rtol=1e-9)
+        assert np.isclose(f.spread, alone.spread, rtol=1e-9)
