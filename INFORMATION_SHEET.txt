@@ -82,6 +82,8 @@ Ideas from published research:
   infodiff/events.py      makes simulated events and loads CSV files
   infodiff/model.py       THE MAIN MODEL: learns, then forecasts
   infodiff/backtest.py    tests forecasts and trading profit after costs
+  demo/                   interactive web page: open demo/index.html in a browser
+                          (python demo/build.py rebuilds it)
   run.py                  runs everything and saves tables and charts
   real_data.py            downloads the real data and runs the Higgs test
   gdelt_news.py           counts real news articles about each stock event
