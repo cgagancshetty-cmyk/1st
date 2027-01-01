@@ -1,0 +1,25 @@
+76 of 88 stories have full prices
+All stories: 76
+  Price move in the hour before the story: 1.13x a quiet day (95% range 0.93 to 1.34)
+  Price move in the two hours after: 1.20x a quiet day (95% range 0.96 to 1.45)
+Business stories only: 30
+  Price move in the hour before the story: 1.10x a quiet day (95% range 0.88 to 1.34)
+  Price move in the two hours after: 1.17x a quiet day (95% range 0.90 to 1.51)
+
+Real headlines | price + mentions | 39 train, 37 test, cost 0.1%
+ t  spread  skill  momentum_skill  trades  profit    low  high  momentum_profit  edge_low  edge_high
+ 5   0.495 -0.014          -0.019       2   0.003 -0.022 0.030           -0.016    -0.144      0.171
+10   0.539  0.000           0.057       2  -0.005 -0.031 0.020            0.003    -0.136      0.099
+20   0.611 -0.020           0.010       3  -0.016 -0.054 0.010            0.000    -0.054      0.010
+30   0.663 -0.033          -0.570       3  -0.020 -0.060 0.009           -0.112    -0.050      0.250
+45   0.743 -0.044          -0.069       2  -0.032 -0.075 0.000           -0.045    -0.023      0.049
+60   0.820 -0.033          -0.019       1  -0.008 -0.025 0.000            0.000    -0.025      0.000
+
+Real headlines | price only | 39 train, 37 test, cost 0.1%
+ t  spread  skill  momentum_skill  trades  profit    low  high  momentum_profit  edge_low  edge_high
+ 5   0.114 -0.011          -0.019       2   0.003 -0.022 0.030           -0.016    -0.144      0.171
+10   0.138  0.007           0.057       3  -0.000 -0.028 0.025            0.003    -0.134      0.104
+20   0.195  0.005           0.010       2  -0.017 -0.054 0.009            0.000    -0.054      0.009
+30   0.272 -0.027          -0.570       2   0.013 -0.011 0.046           -0.112    -0.034      0.275
+45   0.373 -0.098          -0.069       2  -0.000 -0.000 0.000           -0.045    -0.016      0.102
+60   0.460 -0.021          -0.019       1   0.008  0.000 0.024            0.000     0.000      0.024

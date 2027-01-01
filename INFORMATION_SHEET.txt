@@ -80,7 +80,8 @@ Ideas from published research:
   run.py                  runs everything and saves tables and charts
   real_data.py            downloads the real data and runs the Higgs test
   gdelt_news.py           counts real news articles about each stock event
-  tests/                  14 automatic tests
+  headline_events.py      finds breaking news stories, then checks the prices
+  tests/                  15 automatic tests
   results/                saved tables, charts and the run log
   requirements.txt        the library list
 
@@ -141,6 +142,20 @@ Real test B, stocks: find minutes where the price jumped over 6 times its
         only from the moment it was really published. After a spot-check, the
         search terms for two companies (Eli Lilly and NIO) were tightened
         because they matched unrelated stories.
+
+Real test C, starting from headlines: this turns test B around. Instead of
+  finding price jumps and looking for news, it finds news and looks at prices.
+    - A story "breaks" when 3 different websites have carried it within an hour
+      and it was not seen before that hour. Its headline must name the company.
+    - Two headlines are the same story if they share at least 3 main words and
+      60% of the shorter headline's main words.
+    - Mentions count only articles about that same story.
+    - Only the first story per company per day is used, between 10:31 and 14:00
+      New York time, so there are prices before and after it.
+  A first version counted any burst of articles about a company. It was dropped
+  after reading the headlines, because it mixed unrelated stories and iPhone
+  resale adverts. That was decided before looking at any prices. The final rules
+  were saved in the project history before the price test was run.
 
 Rules used throughout:
   - Forecasts only use data up to that moment (an automatic test checks this).
@@ -206,6 +221,26 @@ REAL STOCKS B2, prices + GDELT news articles. Same events
     - Only 29 of 78 shocks had more coverage after than before.
   So most of these price jumps were not followed by a visible wave of news.
 
+REAL STOCKS C, starting from headlines. 88 stories found, 76 with full prices
+  (the other 12 lacked complete 1-minute prices). 39 to learn, 37 to test
+  Step   Skill   Profit   Range            Trades
+     5   -0.01    0.00    -0.02 to 0.03     2 of 37
+    10    0.00   -0.01    -0.03 to 0.02     2 of 37
+    20   -0.02   -0.02    -0.05 to 0.01     3 of 37
+    30   -0.03   -0.02    -0.06 to 0.01     3 of 37
+    45   -0.04   -0.03    -0.07 to 0.00     2 of 37
+    60   -0.03   -0.01    -0.02 to 0.00     1 of 37
+  Skill is close to 0 and the model almost never traded. It found nothing worth
+  trading on.
+
+  Do prices move more when a story breaks? Compared with the same stock at the
+  same time of day on days without a story:
+                                Hour before          Two hours after
+    All 76 stories              1.13x (0.93-1.34)    1.20x (0.96-1.45)
+    30 business stories         1.10x (0.88-1.34)    1.17x (0.90-1.51)
+  Moves look slightly bigger, but every range includes 1.00x, so this could be
+  chance. The headlines are listed in results/news_stories.csv.
+
 INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   Random starters reach about 15 people. The most connected people reach about
   43. The slower, smarter search also reaches about 43, so simply picking the
@@ -219,7 +254,10 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   - It forecasts better than momentum on slow news, but its extra PROFIT over
     momentum is too small to be sure of. The gap could be chance.
   - Mentions improve the forecasts, but did not clearly increase profit.
-  - On real stocks there is no sign of an edge. The likely reason is that big
+  - Starting from news is the fairest of the stock tests, and it also found no
+    edge. Here the model mostly stayed out instead of making bad trades, which
+    is how it should behave when there is nothing to predict.
+  - On real stocks there is no sign of an edge in any of the three tests. The likely reason is that big
     US stocks absorb news within seconds or minutes, which is close to the
     "instant news" case. This test did not prove that reason.
 
@@ -239,6 +277,9 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
     market. A cause like that would not show up in company news counts.
   - Early forecasts are cautious and can badly miss big moves. In the example
     chart the model expected +0.4% and the price rose 6.9%.
+  - In the headline test, three websites must carry a story before it counts.
+    Fast traders would have seen it earlier. Some stories are also noise, such
+    as an apple recipe matched to Apple, and most would not matter to investors.
   - Real trading has gaps, spreads and delays that a flat 0.10% cost may miss.
   - The basic model assumes one wave of news. The Higgs story followed day and
     night cycles, which it does not include.
@@ -256,6 +297,13 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   python gdelt_news.py                count real news articles for those shocks
   python run.py --csv data/raw/stock_events.csv --mentions data/raw/stock_news.csv
                                       test using real news
+  python headline_events.py news      find breaking stories
+  python headline_events.py prices    download prices
+  python headline_events.py events    join them and compare move sizes
+  python run.py --csv data/raw/headline_events.csv --mentions data/raw/headline_news.csv --start-max 0.5
+                                      test starting from headlines
+  (headline_events.py has its dates written near the top. Change them to cover
+  the last 30 days, because Yahoo's 1-minute prices go back no further.)
 
 
 11. HOW TO USE YOUR OWN DATA
@@ -276,7 +324,6 @@ better. Then run:  python run.py --csv yourfile.csv
 
 12. IDEAS FOR NEXT STEPS
 ------------------------
-  - Start from news headlines with exact times, instead of from price jumps.
   - Use a faster source of mentions, such as social media posts or a newswire.
   - Try slower markets, such as small companies or Kalshi markets.
   - Collect events over many months instead of four weeks.
