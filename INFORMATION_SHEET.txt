@@ -381,6 +381,7 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
                                       test starting from headlines
   python daily_drift.py prices        download 10 years of daily prices
   python daily_drift.py test          test for drift over days
+  python daily_drift.py path          average price path after big news
   For small companies, add the word small to the three headline_events.py
   commands, then use the small_ files in data/raw with --cost 0.3
   (headline_events.py has its dates written near the top. Change them to cover

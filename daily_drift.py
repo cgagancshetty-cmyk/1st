@@ -3,6 +3,7 @@
 python daily_drift.py prices    download 10 years of daily prices
 python daily_drift.py find      find news days (prints counts only)
 python daily_drift.py test      the test itself
+python daily_drift.py path      the average price path, for the write-up chart
 
 RULES, fixed before any drift was measured:
   Companies  the S&P 600 list in data/small_companies.csv
@@ -145,8 +146,28 @@ def test():
     plot_skill(tables, "5_daily_drift.png")
 
 
+def path():
+    """Average price path from 2022 on. Falls are flipped, so up = same direction.
+
+    low/high: 95% range for the change since the day 1 close.
+    """
+    events, calendar = news_days()
+    _, late = split(events, calendar)
+    moves = np.array([np.sign(e.returns[0]) * e.returns for e in late]).cumsum(1)
+    since = moves - moves[:, [1]]
+    _, group = np.unique([e.group for e in late], return_inverse=True)
+    size = np.bincount(group)
+    total = np.array([np.bincount(group, c) for c in since.T]).T
+    pick = np.random.default_rng(0).integers(size.size, size=(5000, size.size))
+    boot = total[pick].sum(1) / size[pick].sum(1)[:, None]
+    low, high = moves[:, 1].mean() + np.quantile(boot, [0.025, 0.975], axis=0)
+    table = pd.DataFrame(dict(day=range(STEPS), change=moves.mean(0), low=low, high=high))
+    table.to_csv(OUT / "daily_drift_path.csv", index=False, float_format="%.2f")
+    print(len(late), "news days\n", table.round(2).to_string(index=False))
+
+
 if __name__ == "__main__":
-    jobs = {"prices": prices, "find": find, "test": test}
+    jobs = {"prices": prices, "find": find, "test": test, "path": path}
     if len(sys.argv) != 2 or sys.argv[1] not in jobs:
         sys.exit(__doc__)
     jobs[sys.argv[1]]()
