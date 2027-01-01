@@ -1,0 +1,256 @@
+INFORMATION DIFFUSION MODEL - INFORMATION SHEET
+================================================
+
+CONTENTS
+  1. What it is                     7. Results
+  2. The idea in plain words        8. What the results mean
+  3. What it uses                   9. Limits
+  4. What each file does           10. How to run it
+  5. How the model works           11. How to use your own data
+  6. How it was tested             12. Ideas for next steps
+                                   13. Word list
+
+
+1. WHAT IT IS
+-------------
+A Python program that estimates how far a piece of news has spread, and how
+much of the price move caused by that news is still to come.
+
+Short verdict: it works on simulated news, gives rough but useful forecasts of
+how real news spread on Twitter, and did NOT make money on real stock prices.
+Do not trade real money with it.
+
+
+2. THE IDEA IN PLAIN WORDS
+--------------------------
+News spreads a bit like a virus. A few people hear it first, they tell others,
+it speeds up, and then it slows down because most people already know.
+
+If a price moves only as people hear the news, then:
+
+    price move so far = total impact x share of people who have heard
+
+So if the news is worth +5% and 40% of people have heard it, the price should
+be up about 2%, with about 3% left. The hard part is that nobody tells you the
+total impact or the share. The model has to estimate both from noisy data.
+
+
+3. WHAT IT USES
+---------------
+Language:   Python 3 (built and tested on 3.13)
+
+Libraries:
+  numpy        fast maths on large tables of numbers
+  scipy        statistics functions and curve fitting
+  pandas       reading and writing data tables
+  matplotlib   charts
+  pytest       automatic tests
+
+No AI service, API key or paid data is needed.
+
+Data:
+  Simulated events    made by this program (see section 6)
+  Higgs Twitter data  Stanford SNAP, snap.stanford.edu/data/higgs-twitter.html
+                      563,069 Twitter actions around the July 2012 discovery
+  Stock prices        Yahoo Finance, 1-minute prices and volume, about 80 US
+                      stocks, 7 to 31 December 2026
+The downloaded files are not stored in the repository. real_data.py fetches
+them again. Yahoo only keeps about 30 days of 1-minute prices, so running it
+later gives different events and different results.
+
+Ideas from published research:
+  SIR epidemic model          Kermack and McKendrick, 1927
+  Scale-free networks         Barabasi and Albert, 1999
+  Linear threshold model      Granovetter, 1978
+  Cascade models and
+  influence maximisation      Kempe, Kleinberg and Tardos, 2003
+  CELF speed-up               Leskovec and others, 2007
+
+
+4. WHAT EACH FILE DOES
+----------------------
+  infodiff/epidemic.py    SI, SIR, SIS and SIRS spreading models
+  infodiff/network.py     spreading over a social network: independent cascade,
+                          linear threshold, network SIR, influence maximisation
+  infodiff/events.py      makes simulated events and loads CSV files
+  infodiff/model.py       THE MAIN MODEL: learns, then forecasts
+  infodiff/backtest.py    tests forecasts and trading profit after costs
+  run.py                  runs everything and saves tables and charts
+  real_data.py            downloads the real data and runs the Higgs test
+  tests/                  12 automatic tests
+  results/                saved tables, charts and the run log
+  requirements.txt        the library list
+
+
+5. HOW THE MODEL WORKS
+----------------------
+Step 1. Draw possible spreading curves.
+  SIR rules, repeated each step:
+    new hearers   = not heard x (1 - exp(-beta x spreading))
+    lose interest = spreading x (1 - exp(-gamma))
+  beta is how fast news spreads. gamma is how fast people stop sharing it.
+  The model prepares 4,536 combinations of beta, gamma, starting share and
+  number of mentions per hearer.
+
+Step 2. Score every curve against what has been seen so far.
+  Prices:    each price change should equal impact x new hearers, plus normal
+             random noise. Noise size is measured before the news.
+  Mentions:  the count should equal the usual level plus an amount that grows
+             with new hearers. A negative binomial distribution is used since
+             real counts are more uneven than simple chance.
+  The price jump at step 0 is ignored. It has already happened, so nobody can
+  trade it.
+
+Step 3. Learn from past events.
+  From training events it learns which curves are common, how big impacts
+  usually are, and how uneven mentions are. (Method: empirical Bayes, using the
+  EM algorithm.) 10% of the belief stays spread over all curves so that unusual
+  stories are still possible.
+
+Step 4. Forecast.
+  It averages all curves, weighted by how well they fit, and reports:
+    - the share of the eventual audience reached so far
+    - the expected price move still to come, and how unsure it is
+
+Why average instead of picking the best curve? Early on, many different curves
+fit equally well. Picking one gives wild answers. Averaging gives cautious ones.
+
+
+6. HOW IT WAS TESTED
+--------------------
+Simulated test, 400 events of each type (200 to learn from, 200 to test on):
+  SLOW NEWS     the price follows the news as it spreads through a 2,000-person
+                network. The simulator uses a network, not the model's own
+                formula, so the model is not simply marking its own homework.
+  INSTANT NEWS  the whole price move happens at once. Nothing is left to
+                predict, so a correct model should NOT make money here.
+
+Real test A, Higgs: using only the first hours after the CERN seminar on
+  4 July 2012, forecast how many people would join in over 88 hours.
+
+Real test B, stocks: find minutes where the price jumped over 6 times its
+  normal noise AND volume was over 5 times normal. Then forecast the next
+  moves. Trading volume stands in for mentions. The rules were fixed before any
+  result was seen, and were not changed afterwards.
+
+Rules used throughout:
+  - Forecasts only use data up to that moment (an automatic test checks this).
+  - Every trade pays a 0.10% round-trip cost.
+  - The rivals are "the price will not change" and "momentum" (the move so far
+    continues by a fixed proportion learned from training events).
+  - Real stock events on the same day are treated as related, not separate.
+
+
+7. RESULTS
+----------
+"Skill" above 0 means better than guessing "no change". 1 would be perfect.
+"Profit" is the average per event after costs, in percent. The range shows
+where the true average plausibly lies (95%).
+
+SLOW NEWS (simulated), prices + mentions
+  Step   Skill   Profit   Range              Momentum profit
+     5    0.00    0.03    -0.14 to 0.20       0.01
+    10    0.06    0.11    -0.11 to 0.35       0.09
+    20    0.23    0.47     0.27 to 0.67       0.48
+    30    0.26    0.44     0.27 to 0.61       0.37
+    45    0.19    0.25     0.13 to 0.38       0.22
+    60    0.15    0.19     0.10 to 0.28       0.13
+
+INSTANT NEWS (simulated), prices + mentions
+  Average profit was between -0.05 and +0.02 at every step: no real profit,
+  which is the correct answer.
+
+HIGGS NEWS (real). Actual total: 212,327 people
+  Hours seen   Forecast   Error    Error if you assume nobody else joins
+           6    221,521    +4%     -68%
+          12    172,111   -19%     -45%
+          24    166,185   -22%     -27%
+          48    200,155    -6%      -9%
+  The 6-hour forecast looks best, but that is probably partly luck, since the
+  12 and 24-hour forecasts had more data and did worse. This is one story only.
+
+REAL STOCKS, prices + mentions (volume). 44 events to learn, 34 to test
+  Step   Skill   Profit   Range
+     5   -4.00   -0.21    -0.53 to 0.11
+    10   -2.53   -0.21    -0.55 to 0.17
+    20   -0.51   -0.17    -0.34 to 0.02
+    30   -0.52   -0.07    -0.20 to 0.11
+    45   -0.05   -0.03    -0.25 to 0.18
+    60   -0.06    0.03    -0.12 to 0.16
+  Skill is below 0 at every step: worse than guessing "no change".
+
+INFLUENCE (simulated, 500 people, 5 starters, cascade model)
+  Random starters reach about 15 people. The most connected people reach about
+  43. The slower, smarter search also reaches about 43, so simply picking the
+  most connected people was just as good here.
+
+
+8. WHAT THE RESULTS MEAN
+------------------------
+  - When prices really do follow spreading news, the model finds the remaining
+    move. Waiting until about step 20 to 30 worked best.
+  - It forecasts better than momentum on slow news, but its extra PROFIT over
+    momentum is too small to be sure of. The gap could be chance.
+  - Mentions improve the forecasts, but did not clearly increase profit.
+  - On real stocks there is no sign of an edge. The likely reason is that big
+    US stocks absorb news within seconds or minutes, which is close to the
+    "instant news" case. This test did not prove that reason.
+
+
+9. LIMITS
+---------
+  - The stock sample is small. 32 of the 78 shocks happened on one day
+    (9 December 2026), and that day dominates the training half.
+  - Shocks were found from price and volume, not from real headlines, so some
+    may not be news at all.
+  - Volume is a rough stand-in for mentions. It rises for many other reasons.
+  - Early forecasts are cautious and can badly miss big moves. In the example
+    chart the model expected +0.4% and the price rose 6.9%.
+  - Real trading has gaps, spreads and delays that a flat 0.10% cost may miss.
+  - The basic model assumes one wave of news. The Higgs story followed day and
+    night cycles, which it does not include.
+  - This is a learning project, not financial advice.
+
+
+10. HOW TO RUN IT
+-----------------
+  pip install -r requirements.txt
+  python -m pytest                    run the tests
+  python run.py                       simulated study (about a minute)
+  python real_data.py higgs           real Twitter test
+  python real_data.py stocks          download prices and find shocks
+  python run.py --csv data/raw/stock_events.csv     test on those shocks
+
+
+11. HOW TO USE YOUR OWN DATA
+----------------------------
+Make a CSV file with these columns:
+  event      a name for the story
+  step       -60 to 119, evenly spaced; 0 is when the news came out
+  mentions   number of posts or articles in that step
+  price      price at the end of that step
+  group      optional, such as the date, for events that may be related
+Put the oldest event first. At least 20 events are needed, but hundreds are
+better. Then run:  python run.py --csv yourfile.csv
+
+
+12. IDEAS FOR NEXT STEPS
+------------------------
+  - Use real headlines with exact times and real post counts.
+  - Try slower markets, such as small companies or Kalshi markets.
+  - Collect events over many months instead of four weeks.
+  - Add day and night cycles.
+
+
+13. WORD LIST
+-------------
+  Backtest      testing a strategy on past data
+  Beta          how fast the news spreads
+  Gamma         how fast people stop sharing it
+  Impact        the total price move the news causes
+  Mentions      posts or articles about the news
+  Momentum      betting that the move so far will continue
+  Noise         random price movement not caused by the news
+  Step          one time unit (one minute in the stock test)
+  Training      the events the model learns from
+  Volume        number of shares traded

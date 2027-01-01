@@ -1,0 +1,89 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from infodiff import epidemic, network
+from infodiff.backtest import backtest, summarise
+from infodiff.events import Event, load_csv, make_events
+from infodiff.model import DiffusionModel
+
+
+@pytest.mark.parametrize("kind", ["SI", "SIR", "SIS", "SIRS"])
+def test_epidemic_shares_add_to_one(kind):
+    s, i, r, _ = epidemic.simulate(0.4, 0.1, 0.05, kind=kind)
+    assert np.allclose(s + i + r, 1)
+    assert min(s.min(), i.min(), r.min()) >= 0
+
+
+def test_vectorised_curves_match_single_run():
+    curve = epidemic.heard_curves([0.4], [0.1], [0.01], 120)[0]
+    assert np.allclose(curve, epidemic.simulate(0.4, 0.1, i0=0.01)[3])
+
+
+def test_cascade_extremes():
+    g = network.scale_free(200, 3, np.random.default_rng(0))
+    rng = np.random.default_rng(1)
+    assert network.independent_cascade(g, [0], 0.0, rng).sum() == 1
+    assert network.independent_cascade(g, [0], 1.0, rng).sum() == 200
+    assert network.linear_threshold(g, np.arange(200), rng).sum() == 200
+
+
+def test_influence_picks_the_hub_of_a_star():
+    leaves = np.arange(1, 30)
+    hub = np.zeros(29, int)
+    star = 30, np.r_[hub, leaves], np.r_[leaves, hub]
+    assert network.maximise_influence(star, 1, 0.5, np.random.default_rng(0)) == [0]
+
+
+def test_forecast_never_uses_the_future():
+    events = make_events(12, np.random.default_rng(0))
+    model = DiffusionModel().fit(events[:10], rounds=2)
+    e = events[11]
+    before = model.predict(e, 20).remaining
+    e.returns[21:] = 99
+    e.mentions[21:] = 999
+    assert model.predict(e, 20).remaining == before
+
+
+def test_recovers_known_impact_and_spread():
+    rng = np.random.default_rng(3)
+    model = DiffusionModel()
+    for impact in (-3.0, 2.0):
+        heard = epidemic.simulate(0.2, 0.04, i0=0.005)[3]
+        new = np.diff(heard, prepend=0)
+        e = Event("known", rng.poisson(3 + 500 * new).astype(float),
+                  impact * new + rng.normal(0, 0.02, 120), 3.0, 0.02)
+        f = model.predict(e, 60)
+        assert f.impact == pytest.approx(impact * heard[-1], rel=0.1)
+        assert f.spread == pytest.approx(heard[60] / heard[-1], abs=0.05)
+
+
+def test_profit_includes_cost():
+    events = make_events(12, np.random.default_rng(0))
+    model = DiffusionModel().fit(events[:10], rounds=2)
+    t = backtest(model, events[10:], cost=0.1)
+    assert np.allclose(t.profit, t.side * t.actual - 0.1 * t.side.abs())
+
+
+def test_csv_round_trip_and_gap(tmp_path):
+    step = np.arange(-60, 120)
+    price = 100 * np.exp(np.random.default_rng(0).normal(0, .001, 180).cumsum())
+    f = pd.DataFrame(dict(event="a", step=step, mentions=3, price=price))
+    f.to_csv(tmp_path / "ok.csv", index=False)
+    e = load_csv(tmp_path / "ok.csv")[0]
+    assert len(e.returns) == 120 and e.base == 3
+    assert np.isclose(e.returns[0], 100 * np.log(price[60] / price[59]))
+    f.drop(index=100).to_csv(tmp_path / "gap.csv", index=False)
+    with pytest.raises(ValueError, match="needs every step"):
+        load_csv(tmp_path / "gap.csv")
+
+
+def test_events_on_one_day_count_as_one_piece_of_evidence():
+    events = make_events(30, np.random.default_rng(0))
+    model = DiffusionModel().fit(events[:10], rounds=2)
+    test = events[10:]
+    trades = backtest(model, test, times=(20,))
+    for e in test:
+        e.group = "same day"
+    row = summarise(trades, events[:10], test).iloc[0]
+    assert np.isclose(row.low, row.high)
