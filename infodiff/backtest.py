@@ -17,14 +17,14 @@ def backtest(model, events, times=(5, 10, 20, 30, 45, 60), cost=0.10):
     return pd.DataFrame(rows)
 
 
-def fit_momentum(events, t):
+def fit_momentum(events, t, first=1):
     """Simple rival: the remaining move is a fixed multiple of the move so far."""
-    x = np.array([e.returns[1:t + 1].sum() for e in events])
+    x = np.array([e.returns[first:t + 1].sum() for e in events])
     y = np.array([e.returns[t + 1:].sum() for e in events])
     return (x @ y) / (x @ x)
 
 
-def summarise(trades, train, test, cost=0.10, seed=0):
+def summarise(trades, train, test, cost=0.10, seed=0, first=1):
     """Table per decision time.
 
     skill = 1 - squared error / squared error of guessing "no change".
@@ -36,8 +36,8 @@ def summarise(trades, train, test, cost=0.10, seed=0):
     out = []
     for t, g in trades.groupby("t"):
         y = g["actual"].to_numpy()
-        k = fit_momentum(train, t)
-        m = k * np.array([e.returns[1:t + 1].sum() for e in test])
+        k = fit_momentum(train, t, first)
+        m = k * np.array([e.returns[first:t + 1].sum() for e in test])
         m_side = np.sign(m) * (abs(m) > cost)
         profit = g["profit"].to_numpy()
         rival = m_side * y - cost * abs(m_side)

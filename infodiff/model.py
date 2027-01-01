@@ -27,14 +27,18 @@ class Forecast:
 
 class DiffusionModel:
     def __init__(self, steps=120, use_mentions=True, scales=(50, 2000),
-                 start_max=0.05):
+                 start_max=0.05, starts=None, first_step=False):
         """scales: smallest and largest likely number of extra mentions in total.
-        start_max: largest share that may already know when the event starts."""
+        start_max: largest share that may already know when the event starts.
+        starts: exact list of those shares to try, instead of start_max.
+        first_step: also learn from the price jump at step 0. Needed when the
+        question is how much of the move the first jump already covered."""
         self.steps = steps
         self.use_mentions = use_mentions
         beta = np.geomspace(0.03, 1.0, 18)
         ratio = np.array([0.0, 0.2, 0.45, 0.7])        # gamma / beta
-        i0 = np.geomspace(0.0005, start_max, 7)
+        i0 = np.geomspace(0.0005, start_max, 7) if starts is None else np.array(starts)
+        self.first = 0 if first_step else 1
         scale = np.geomspace(*scales, 9) if use_mentions else np.array([1.0])
         b, q, i, c = (g.ravel() for g in
                       np.meshgrid(beta, ratio, i0, scale, indexing="ij"))
@@ -66,8 +70,8 @@ class DiffusionModel:
         """Use steps 0..t only. Returns weights and impact mean/variance."""
         if mention_score is None:
             mention_score = self._mention_score(event, t)
-        # Step 0's price jump is left out: it has happened and can't be traded.
-        x, y = self.new[:, 1:t + 1], event.returns[1:t + 1]
+        # Step 0's price jump is left out unless first_step was chosen.
+        x, y = self.new[:, self.first:t + 1], event.returns[self.first:t + 1]
         s2 = event.sigma ** 2
         var = 1.0 / (1.0 / self.tau2 + (x * x).sum(1) / s2)
         mean = var * (x @ y) / s2

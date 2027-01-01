@@ -142,3 +142,18 @@ def test_small_company_headlines_skip_namesakes(monkeypatch):
     assert h.about_company("Brady (BRC) lifts outlook", "BRC")
     assert h.about_company("JetBlue Airways cuts forecast", "JBLU")
     assert not h.about_company("My trip on JetBlue Airways", "JBLU")
+
+
+def test_first_step_model_learns_how_much_the_jump_covered():
+    rng = np.random.default_rng(5)
+    def sample(covered, n=150):
+        shape = np.r_[covered, np.full(20, (1 - covered) / 20), np.zeros(20)]
+        return [Event(str(j), np.zeros(41), rng.normal(0, 10) * shape
+                      + rng.normal(0, 0.5, 41), 1.0, 0.5) for j in range(n)]
+    for covered, left in ((0.6, 0.4), (1.0, 0.0)):
+        model = DiffusionModel(steps=41, use_mentions=False, first_step=True,
+                               starts=(0.05, 0.2, 0.4, 0.6, 0.8, 0.9, 0.97, 0.995))
+        model.fit(sample(covered))
+        jump = Event("j", np.zeros(41), np.r_[10 * covered, np.zeros(40)], 1.0, 0.5)
+        jump.returns[1] = 10 * (1 - covered) / 20
+        assert model.predict(jump, 1).remaining == pytest.approx(10 * left, abs=2)
