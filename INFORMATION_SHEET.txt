@@ -60,6 +60,9 @@ The downloaded files are not stored in the repository. real_data.py fetches
 them again. Yahoo only keeps about 30 days of 1-minute prices, so running it
 later gives different events and different results.
 
+  Small-company list  S&P 600 index members, from the pytickersymbols package
+                      (only needed to rebuild the list)
+
 Ideas from published research:
   SIR epidemic model          Kermack and McKendrick, 1927
   Scale-free networks         Barabasi and Albert, 1999
@@ -81,7 +84,8 @@ Ideas from published research:
   real_data.py            downloads the real data and runs the Higgs test
   gdelt_news.py           counts real news articles about each stock event
   headline_events.py      finds breaking news stories, then checks the prices
-  tests/                  15 automatic tests
+  data/small_companies.csv   590 small US companies and their search names
+  tests/                  16 automatic tests
   results/                saved tables, charts and the run log
   requirements.txt        the library list
 
@@ -157,9 +161,20 @@ Real test C, starting from headlines: this turns test B around. Instead of
   resale adverts. That was decided before looking at any prices. The final rules
   were saved in the project history before the price test was run.
 
+Real test D, small companies: the same as test C, but with the S&P 600, an index
+  of about 600 small US companies. The idea was that fewer people watch them, so
+  news might spread more slowly. Changes from test C:
+    - A story breaks at its FIRST new headline, since few sites cover them.
+    - A headline must contain the ticker or a business word. One-word names
+      always need the ticker. Early drafts matched people such as Tom Brady.
+    - Lawyer adverts and stock-profile pages are ignored.
+    - Trading costs 0.30%, because small stocks cost more to trade.
+    - Days with up to half their minutes without trades are allowed.
+  These rules were also saved before any prices were looked at.
+
 Rules used throughout:
   - Forecasts only use data up to that moment (an automatic test checks this).
-  - Every trade pays a 0.10% round-trip cost.
+  - Every trade pays a 0.10% round-trip cost (0.30% in test D).
   - The rivals are "the price will not change" and "momentum" (the move so far
     continues by a fixed proportion learned from training events).
   - Real stock events on the same day are treated as related, not separate.
@@ -241,6 +256,20 @@ REAL STOCKS C, starting from headlines. 88 stories found, 76 with full prices
   Moves look slightly bigger, but every range includes 1.00x, so this could be
   chance. The headlines are listed in results/news_stories.csv.
 
+REAL STOCKS D, small companies. 67 stories found, 40 with full prices
+  21 to learn, 19 to test
+  The model made no trades at all at any step, so its profit was exactly 0.
+  Skill was between -0.01 and 0.02, no better than guessing "no change".
+
+  Size of price moves compared with quiet days:
+                                Hour before          Two hours after
+    39 stories                  1.73x (0.99-2.92)    1.16x (0.82-1.50)
+    28 business stories         1.90x (0.92-3.47)    1.34x (0.94-1.72)
+  Prices seem to have moved more BEFORE the article appeared than after it. This
+  is a hint, not proof: one stock that moved 15.7% makes up much of it.
+  After the first article, only 0.3 more articles per story appeared on average
+  in the next two hours, so there was almost no spread to follow.
+
 INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   Random starters reach about 15 people. The most connected people reach about
   43. The slower, smarter search also reaches about 43, so simply picking the
@@ -257,7 +286,11 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   - Starting from news is the fairest of the stock tests, and it also found no
     edge. Here the model mostly stayed out instead of making bad trades, which
     is how it should behave when there is nothing to predict.
-  - On real stocks there is no sign of an edge in any of the three tests. The likely reason is that big
+  - On real stocks there is no sign of an edge in any of the four tests.
+  - Small companies did not fix this. Their news hardly spreads through news
+    sites at all, and many articles report a price move that already happened.
+    The likely problem is the news source being late, not the size of the
+    company. Faster news is needed to test the idea properly. The likely reason is that big
     US stocks absorb news within seconds or minutes, which is close to the
     "instant news" case. This test did not prove that reason.
 
@@ -277,6 +310,7 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
     market. A cause like that would not show up in company news counts.
   - Early forecasts are cautious and can badly miss big moves. In the example
     chart the model expected +0.4% and the price rose 6.9%.
+  - Test D is very small (19 test stories), so it could miss a modest edge.
   - In the headline test, three websites must carry a story before it counts.
     Fast traders would have seen it earlier. Some stories are also noise, such
     as an apple recipe matched to Apple, and most would not matter to investors.
@@ -302,6 +336,8 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   python headline_events.py events    join them and compare move sizes
   python run.py --csv data/raw/headline_events.csv --mentions data/raw/headline_news.csv --start-max 0.5
                                       test starting from headlines
+  For small companies, add the word small to the three headline_events.py
+  commands, then use the small_ files in data/raw with --cost 0.3
   (headline_events.py has its dates written near the top. Change them to cover
   the last 30 days, because Yahoo's 1-minute prices go back no further.)
 
@@ -325,7 +361,7 @@ better. Then run:  python run.py --csv yourfile.csv
 12. IDEAS FOR NEXT STEPS
 ------------------------
   - Use a faster source of mentions, such as social media posts or a newswire.
-  - Try slower markets, such as small companies or Kalshi markets.
+  - Try Kalshi markets, or price drift over days instead of minutes.
   - Collect events over many months instead of four weeks.
   - Add day and night cycles.
 
