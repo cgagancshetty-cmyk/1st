@@ -5,6 +5,12 @@ python headline_events.py news      collect headlines and find breaking stories
 python headline_events.py prices    download 1-minute prices for every stock
 python headline_events.py events    join them into files for run.py
 
+Add the word "small" to any of these to use small companies (the S&P 600 index)
+instead of large ones. Small companies get little coverage, so there a story
+breaks at its FIRST new headline. To avoid namesakes, a headline must contain the
+ticker or a business word, and one-word names always need the ticker. Adverts
+from law firms and stock-profile pages are ignored.
+
 A story breaks when MIN_SITES different websites have carried it within an hour
 and it had not been seen before that hour. Two headlines are the same story when
 they share at least 3 main words and 60% of the shorter headline's main words.
@@ -15,6 +21,7 @@ import re
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,6 +30,8 @@ from gdelt_news import NAMES, read_file
 from real_data import OUT, PRE, RAW, STEPS, TICKERS, full_day, minute_bars
 
 MIN_SITES = 3
+MAX_MISSING = 20         # minutes without a trade allowed per day
+PREFIX = ""
 HOUR = pd.Timedelta("65min")       # four 15-minute files, with some slack
 DAYS = pd.bdate_range("2026-12-03", "2026-12-31").difference(
     pd.DatetimeIndex(["2026-12-24", "2026-12-25"]))       # half day, holiday
@@ -45,6 +54,37 @@ BUSINESS = re.compile(r"""\b(deal|contract|sued?|sues|lawsuits?|settle\w*|patent
 |hack\w*|cyberattack|stolen|outages?|down)\b""".replace("\n", ""))
 
 
+ADVERTS = re.compile(r"""\b(class action|investors? (?:alert|notice)|shareholders? alert
+|deadline|law (?:firm|offices?)|llp|lead plaintiff|encourages? investors|reminds
+|investigat\w* .*on behalf
+|securities lawsuit|levi & korsinsky|bronstein|investor claims|persons and entities
+|stock price, (?:quote, )?news|insider monkey|morningstar)\b""".replace("\n", ""))
+
+
+def use(universe):
+    """Switch this module to the small-company list."""
+    global PATTERNS, TICKERS, MIN_SITES, MAX_MISSING, PREFIX
+    if universe == "small":
+        names = pd.read_csv(Path(__file__).parent / "data" / "small_companies.csv",
+                            keep_default_na=False)
+        PATTERNS = {k: re.compile(rf"(?<!\w){re.escape(n)}(?!\w)")
+                    for k, n in zip(names["ticker"], names["name"])}
+        TICKERS, MIN_SITES, MAX_MISSING, PREFIX = list(PATTERNS), 1, 195, "small_"
+
+
+def about_company(title, ticker):
+    """Small companies only: is this headline really about the business?"""
+    title = html.unescape(title)
+    if ADVERTS.search(title.lower()):
+        return False
+    if re.search(rf"(?<!\w){re.escape(ticker)}(?!\w)", title) and len(ticker) > 1:
+        return True
+    name = PATTERNS[ticker].pattern
+    one_word = " " not in name.replace("\\ ", " ") or "national\\ bank" in name
+    return not one_word and bool(BUSINESS.search(title.lower()) or re.search(
+        r"\b(stock|q[1-4]|quarter\w*|announces?|acquires?|agreement)\b", title.lower()))
+
+
 def main_words(title, ticker):
     """The words that identify a story, without the company's own name."""
     text = PATTERNS[ticker].sub(" ", html.unescape(title).lower())
@@ -62,8 +102,13 @@ def headlines(stamp):
     found = read_file(stamp)
     if found is None:
         return None
-    return found[0], [(k, site, title) for title, _, site in found[1]
-                      for k, p in PATTERNS.items() if p.search(title.lower())]
+    rows = []
+    for title, _, site in found[1]:
+        low = title.lower()
+        if PREFIX and ADVERTS.search(low):
+            continue
+        rows += [(k, site, title) for k, p in PATTERNS.items() if p.search(low)]
+    return found[0], rows
 
 
 def news():
@@ -71,15 +116,16 @@ def news():
     stamps = [t.tz_convert("UTC") for day in DAYS for t in
               pd.date_range(f"{day:%Y-%m-%d} 07:15", f"{day:%Y-%m-%d} 16:30",
                             freq="15min", tz=NY)]
-    with ProcessPoolExecutor(4) as pool:
+    with ProcessPoolExecutor(4, initializer=use,
+                             initargs=("small" if PREFIX else "",)) as pool:
         files = list(pool.map(headlines, stamps, chunksize=4))
     files = [f for f in files if f]
     print(f"{len(files)} files read, {len(stamps) - len(files)} missing")
     pd.DataFrame({"published": [f[0] for f in files]}).to_csv(
-        RAW / "news_files.csv", index=False)
+        RAW / f"{PREFIX}news_files.csv", index=False)
     pd.DataFrame([(when, *row) for when, rows in files for row in rows],
                  columns=["published", "ticker", "site", "title"]).to_csv(
-        RAW / "headlines.csv", index=False)
+        RAW / f"{PREFIX}headlines.csv", index=False)
     find_stories()
 
 
@@ -101,9 +147,12 @@ def first_story(rows, files):
 
 def find_stories():
     files = pd.DatetimeIndex(pd.to_datetime(
-        pd.read_csv(RAW / "news_files.csv")["published"], utc=True)).sort_values()
-    rows = pd.read_csv(RAW / "headlines.csv", keep_default_na=False)
+        pd.read_csv(RAW / f"{PREFIX}news_files.csv")["published"], utc=True)).sort_values()
+    rows = pd.read_csv(RAW / f"{PREFIX}headlines.csv", keep_default_na=False)
     rows["published"] = pd.to_datetime(rows["published"], utc=True)
+    if PREFIX:
+        rows = rows[[about_company(t, k) for t, k in
+                     zip(rows["title"], rows["ticker"])]].copy()
     rows["words"] = [main_words(t, k) for t, k in zip(rows["title"], rows["ticker"])]
     by_ticker = dict(list(rows.groupby("ticker")))
     stories, blocks = [], []
@@ -117,7 +166,7 @@ def find_stories():
             if not found:
                 continue
             when, words, title = found
-            # Step 0 is the minute in which the third website was published.
+            # Step 0 is the minute in which the story broke.
             start = (when - pd.Timedelta("1s")).floor("min")
             name = f"{ticker} {start.tz_convert(NY):%Y-%m-%d %H:%M}"
             hits = mine.loc[mine["words"].map(lambda w: same_story(w, words)),
@@ -133,9 +182,9 @@ def find_stories():
                     blocks.append((name, end, (hits == t).sum()))
     stories = pd.DataFrame(stories, columns=["event", "ticker", "start", "count",
                                              "headline"]).sort_values(["start", "ticker"])
-    stories.to_csv(RAW / "stories.csv", index=False)
+    stories.to_csv(RAW / f"{PREFIX}stories.csv", index=False)
     pd.DataFrame(blocks, columns=["event", "end_step", "mentions"]).to_csv(
-        RAW / "headline_news.csv", index=False)
+        RAW / f"{PREFIX}headline_news.csv", index=False)
     print(f"{len(stories)} stories, {stories['ticker'].nunique()} companies, "
           f"{stories['start'].dt.date.nunique()} days")
 
@@ -143,10 +192,12 @@ def find_stories():
 def prices():
     RAW.mkdir(parents=True, exist_ok=True)
     now = int(time.time())
+    # Only companies with a story are needed.
+    wanted = sorted(set(pd.read_csv(RAW / f"{PREFIX}stories.csv")["ticker"]))
     with ThreadPoolExecutor(4) as pool:
-        bars = dict(zip(TICKERS, pool.map(lambda k: minute_bars(k, now), TICKERS)))
+        bars = dict(zip(wanted, pool.map(lambda k: minute_bars(k, now), wanted)))
     pd.concat({k: b for k, b in bars.items() if b is not None},
-              names=["ticker", "time"]).to_csv(RAW / "minute_prices.csv.gz")
+              names=["ticker", "time"]).to_csv(RAW / f"{PREFIX}minute_prices.csv.gz")
 
 
 def moves(price, k):
@@ -156,12 +207,12 @@ def moves(price, k):
 
 
 def events():
-    stories = pd.read_csv(RAW / "stories.csv")
-    bars = pd.read_csv(RAW / "minute_prices.csv.gz")
+    stories = pd.read_csv(RAW / f"{PREFIX}stories.csv")
+    bars = pd.read_csv(RAW / f"{PREFIX}minute_prices.csv.gz")
     bars["time"] = pd.to_datetime(bars["time"], utc=True).dt.tz_convert(NY)
     days = {}
     for (ticker, date), day in bars.groupby(["ticker", bars["time"].dt.date]):
-        filled = full_day(day.set_index("time"))
+        filled = full_day(day.set_index("time"), MAX_MISSING)
         if filled is not None:
             days[ticker, str(date)] = filled[1]
     busy = set(zip(stories["ticker"], stories["event"].str.split().str[1]))
@@ -180,16 +231,16 @@ def events():
                  if t == ticker and (t, d) not in busy]
         if quiet:
             sizes.append((name, date, *moves(price, k), *np.mean(quiet, axis=0)))
-    pd.concat(out).to_csv(RAW / "headline_events.csv", index=False)
+    pd.concat(out).to_csv(RAW / f"{PREFIX}headline_events.csv", index=False)
     print(f"{len(out)} of {len(stories)} stories have full prices")
     sizes = pd.DataFrame(sizes, columns=["event", "day", "before", "after",
                                          "quiet_before", "quiet_after"])
-    sizes.to_csv(OUT / "headline_move_sizes.csv", index=False, float_format="%.4f")
+    sizes.to_csv(OUT / f"{PREFIX}headline_move_sizes.csv", index=False, float_format="%.4f")
     compare(sizes, "All stories")
     text = dict(zip(stories["event"], stories["headline"]))
     compare(sizes[[bool(BUSINESS.search(html.unescape(text[e]).lower()))
                    for e in sizes["event"]]], "Business stories only")
-    stories[["event", "count", "headline"]].to_csv(OUT / "news_stories.csv", index=False)
+    stories[["event", "count", "headline"]].to_csv(OUT / f"{PREFIX}news_stories.csv", index=False)
 
 
 def compare(sizes, title):
@@ -208,6 +259,8 @@ def compare(sizes, title):
 
 if __name__ == "__main__":
     jobs = {"news": news, "prices": prices, "events": events}
-    if len(sys.argv) != 2 or sys.argv[1] not in jobs:
+    if (len(sys.argv) not in (2, 3) or sys.argv[1] not in jobs
+            or sys.argv[2:] not in ([], ["small"])):
         sys.exit(__doc__)
+    use("".join(sys.argv[2:]))
     jobs[sys.argv[1]]()

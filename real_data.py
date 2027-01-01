@@ -108,12 +108,12 @@ def minute_bars(ticker, now):
     return bars[~bars.index.duplicated()].sort_index()
 
 
-def full_day(day):
+def full_day(day, max_missing=20):
     """Price and volume for all 390 trading minutes, or None if too patchy."""
     grid = pd.date_range(day.index[0].normalize() + pd.Timedelta("9h30min"),
                          periods=390, freq="min")
     day = day.reindex(grid)
-    if day["price"].isna().sum() > 20 or np.isnan(day["price"].iloc[0]):
+    if day["price"].isna().sum() > max_missing or np.isnan(day["price"].iloc[0]):
         return None                                  # half days, thin trading
     price, volume = day["price"].ffill().to_numpy(), day["volume"].fillna(0).to_numpy()
     return grid, price, volume

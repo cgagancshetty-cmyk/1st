@@ -131,3 +131,14 @@ def test_story_needs_three_sites_and_must_be_new():
     assert h.first_story(table([(0, "x", a)] * 5), files) is None
     old = table([(-120, "w", a), (0, "x", a), (0, "y", b), (15, "z", a)])
     assert h.first_story(old, files) is None
+
+
+def test_small_company_headlines_skip_namesakes(monkeypatch):
+    import headline_events as h
+    monkeypatch.setattr(h, "PATTERNS", {
+        "BRC": h.re.compile(h.re.escape("brady")),
+        "JBLU": h.re.compile(h.re.escape("jetblue airways"))})
+    assert not h.about_company("Tom Brady signs record deal", "BRC")
+    assert h.about_company("Brady (BRC) lifts outlook", "BRC")
+    assert h.about_company("JetBlue Airways cuts forecast", "JBLU")
+    assert not h.about_company("My trip on JetBlue Airways", "JBLU")
