@@ -17,7 +17,7 @@ A Python program that estimates how far a piece of news has spread, and how
 much of the price move caused by that news is still to come.
 
 Short verdict: it works on simulated news, gives rough but useful forecasts of
-how real news spread on Twitter, and did NOT make money on real stock prices.
+how real news spread on Twitter, and did NOT make money on real stock prices in five separate tests.
 Do not trade real money with it.
 
 
@@ -63,6 +63,8 @@ later gives different events and different results.
   Small-company list  S&P 600 index members, from the pytickersymbols package
                       (only needed to rebuild the list)
 
+  Daily prices        Yahoo Finance, 10 years, 562 small companies
+
 Ideas from published research:
   SIR epidemic model          Kermack and McKendrick, 1927
   Scale-free networks         Barabasi and Albert, 1999
@@ -85,7 +87,8 @@ Ideas from published research:
   gdelt_news.py           counts real news articles about each stock event
   headline_events.py      finds breaking news stories, then checks the prices
   data/small_companies.csv   590 small US companies and their search names
-  tests/                  16 automatic tests
+  daily_drift.py          tests for price drift over days (10 years of data)
+  tests/                  17 automatic tests
   results/                saved tables, charts and the run log
   requirements.txt        the library list
 
@@ -172,9 +175,25 @@ Real test D, small companies: the same as test C, but with the S&P 600, an index
     - Days with up to half their minutes without trades are allowed.
   These rules were also saved before any prices were looked at.
 
+Real test E, drift over days: after big news, do small-company prices keep moving
+  the same way for weeks? Here one step is one trading day, not one minute.
+    - Returns are measured against the whole index (the fund IJR).
+    - A news day is a move over 4 times normal noise on over 3 times normal
+      volume, in a share costing at least $5, with no other news day in the 60
+      trading days before. Past earnings dates were not available for free.
+    - Trade at the close 1, 5, 10 or 20 days later and hold until day 40.
+    - Learn from news days before 2022, test on 2022 and later.
+    - Cost 0.40% per round trip, because it takes two trades: stock and index.
+    - The model may also learn from the first jump, since the question is how
+      much of the move that jump already covered.
+  These rules were saved before any drift was measured, and the test was run
+  once. Headline check for December 2026: 7 of 14 news days had a matching
+  headline, compared with about 1 in 8 random days.
+
 Rules used throughout:
   - Forecasts only use data up to that moment (an automatic test checks this).
-  - Every trade pays a 0.10% round-trip cost (0.30% in test D).
+  - Every trade pays a 0.10% round-trip cost (0.30% in test D
+    and 0.40% in test E).
   - The rivals are "the price will not change" and "momentum" (the move so far
     continues by a fixed proportion learned from training events).
   - Real stock events on the same day are treated as related, not separate.
@@ -270,6 +289,20 @@ REAL STOCKS D, small companies. 67 stories found, 40 with full prices
   After the first article, only 0.3 more articles per story appeared on average
   in the next two hours, so there was almost no spread to follow.
 
+REAL STOCKS E, drift over days. 1,959 news days to learn, 2,136 to test
+  Average first-day jump: 15.6%
+  Average drift in the same direction, day 1 to day 40, before costs:
+    before 2022     -0.51%   (-1.38 to 0.30)
+    2022 and later  -0.14%   (-0.77 to 0.51)
+  Model profit per news day after costs (price-only model):
+    Day traded   Skill   Profit   Range
+         1       -0.08   -0.53    -1.14 to 0.11    (the main test)
+         5       -0.01   -0.31    -0.90 to 0.27
+        10       -0.04   -0.11    -0.50 to 0.27
+        20       -0.01   -0.12    -0.27 to 0.03
+  Adding volume did not help. There was no sign of drift: on average the first
+  day's jump already covered the whole move.
+
 INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   Random starters reach about 15 people. The most connected people reach about
   43. The slower, smarter search also reaches about 43, so simply picking the
@@ -286,11 +319,17 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   - Starting from news is the fairest of the stock tests, and it also found no
     edge. Here the model mostly stayed out instead of making bad trades, which
     is how it should behave when there is nothing to predict.
-  - On real stocks there is no sign of an edge in any of the four tests.
+  - On real stocks there is no sign of an edge in any of the five tests.
+  - Test E is the strongest evidence, with over 2,000 test events. A late news
+    source cannot explain it, because days are slow enough for any news to
+    arrive. These prices simply adjusted within about a day.
+  - In test E the model thought about 90% of the move was done after day 1, when
+    really it was about all of it. It always leaves some room for a slow spread,
+    so it traded too often and lost the trading costs.
   - Small companies did not fix this. Their news hardly spreads through news
     sites at all, and many articles report a price move that already happened.
     The likely problem is the news source being late, not the size of the
-    company. Faster news is needed to test the idea properly. The likely reason is that big
+    company, at least for moves within a day. The likely reason is that big
     US stocks absorb news within seconds or minutes, which is close to the
     "instant news" case. This test did not prove that reason.
 
@@ -311,6 +350,10 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   - Early forecasts are cautious and can badly miss big moves. In the example
     chart the model expected +0.4% and the price rose 6.9%.
   - Test D is very small (19 test stories), so it could miss a modest edge.
+  - Test E uses big price moves to stand in for news, so some days may not be
+    news. Separating real earnings surprises could give a different answer.
+  - Test E only includes companies in the index today. Companies that failed or
+    were bought are missing, which can distort long-run results.
   - In the headline test, three websites must carry a story before it counts.
     Fast traders would have seen it earlier. Some stories are also noise, such
     as an apple recipe matched to Apple, and most would not matter to investors.
@@ -336,6 +379,8 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   python headline_events.py events    join them and compare move sizes
   python run.py --csv data/raw/headline_events.csv --mentions data/raw/headline_news.csv --start-max 0.5
                                       test starting from headlines
+  python daily_drift.py prices        download 10 years of daily prices
+  python daily_drift.py test          test for drift over days
   For small companies, add the word small to the three headline_events.py
   commands, then use the small_ files in data/raw with --cost 0.3
   (headline_events.py has its dates written near the top. Change them to cover
@@ -361,7 +406,7 @@ better. Then run:  python run.py --csv yourfile.csv
 12. IDEAS FOR NEXT STEPS
 ------------------------
   - Use a faster source of mentions, such as social media posts or a newswire.
-  - Try Kalshi markets, or price drift over days instead of minutes.
+  - Try Kalshi markets, or real earnings surprises from a paid data source.
   - Collect events over many months instead of four weeks.
   - Add day and night cycles.
 
