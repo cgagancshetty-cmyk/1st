@@ -5,7 +5,8 @@ seven days (Stanford SNAP, "SEISMIC", Zhao and others 2015).
 
 python real_spread.py data    download (300 MB) and count retweets per step
 python real_spread.py dev     try the method on early posts only
-python real_spread.py test    the real test, on later posts
+python real_spread.py test    the real test, on later posts (about 5 minutes)
+python real_spread.py examples  save 9 random test posts for the website
 
 The rules:
   learn  posts from before day 1.6
@@ -13,8 +14,8 @@ The rules:
   test   posts from day 9 on. Every learning post had finished its seven days
          by then, so nothing from the future can leak in.
 """
+import json
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -258,8 +259,28 @@ def test():
               f"   biggest so far {breakout(now, final):.0f}%")
 
 
+def examples():
+    """Replay data for the website: 9 test posts drawn at random, 3 per size."""
+    model, _, tune, ends = trained()
+    at = sorted({int(np.argmin(np.abs(np.log(ends / m / 60)))) for m in
+                 (5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 270, 360, 540, 720, 1080,
+                  1440, 2160, 2880, 4320)})
+    model.tune(tune[:2500], at)
+    other, _, day = load(TEST)
+    final, rng, out = other.sum(1), np.random.default_rng(2027), []
+    for low, high in ((50, 200), (200, 1000), (1000, 1e9)):
+        for k in rng.choice(np.flatnonzero((final >= low) & (final < high)), 3, False):
+            out.append(dict(
+                date=str((pd.Timestamp("2011-10-07") + pd.Timedelta(days=day[k])).date()),
+                path=np.cumsum(other[k]).astype(int).tolist(),
+                guess=[np.round(model.forecast(other[k:k + 1], t)[0]).astype(int).tolist()
+                       for t in at]))
+    (OUT / "real_spread_examples.json").write_text(json.dumps(
+        dict(ends=ends.astype(int).tolist(), at=at, posts=out), separators=(",", ":")))
+
+
 if __name__ == "__main__":
-    jobs = dict(data=data, dev=dev, test=test)
+    jobs = dict(data=data, dev=dev, test=test, examples=examples)
     if len(sys.argv) != 2 or sys.argv[1] not in jobs:
         sys.exit(__doc__)
     jobs[sys.argv[1]]()

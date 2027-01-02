@@ -56,6 +56,9 @@ Data:
                       stocks, 7 to 31 December 2026
   GDELT news data     news articles worldwide, one file every 15 minutes, from
                       GDELT's public Google Cloud bucket (458 files used)
+  Real Twitter posts  Stanford SNAP "SEISMIC", snap.stanford.edu/seismic
+                      166,076 posts from October 2011 with every retweet timed
+                      for 7 days. Only posts with 50 or more retweets are in it.
 The downloaded files are not stored in the repository. real_data.py fetches
 them again. Yahoo only keeps about 30 days of 1-minute prices, so running it
 later gives different events and different results.
@@ -90,8 +93,9 @@ Ideas from published research:
   gdelt_news.py           counts real news articles about each stock event
   headline_events.py      finds breaking news stories, then checks the prices
   data/small_companies.csv   590 small US companies and their search names
+  real_spread.py          predicts how far real Twitter posts will spread
   daily_drift.py          tests for price drift over days (10 years of data)
-  tests/                  18 automatic tests
+  tests/                  19 automatic tests
   results/                saved tables, charts and the run log
   requirements.txt        the library list
 
@@ -321,8 +325,37 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
   most connected people was just as good here.
 
 
+Real Twitter posts: how many retweets after a week? (real_spread.py)
+  The one real case where the prediction works. It uses the same curves and the
+  same averaging, with retweets as the mentions and no prices.
+    Learn  posts from the first 2 days (11,808)
+    Test   posts from day 9 on (70,318). All learning posts had finished by then.
+  The settings were saved in the project history before the test posts were
+  opened, and the test was run once. Typical (median) miss, in percent:
+
+  Seen for   Model   Strong rival   Usual growth   No more growth   In 80% range
+     5 min    32.9       36.1           46.6            75.3            83%
+    15 min    27.6       30.5           38.8            59.1            83%
+    30 min    23.4       26.7           33.2            48.5            80%
+    1 hour    19.6       22.7           27.4            38.0            80%
+   3 hours    14.6       16.1           18.1            22.6            78%
+   6 hours    10.8       11.6           13.2            14.9            78%
+
+  The strong rival is a regression on the whole history so far. The model beat
+  it on all six test days at 30 minutes, which was the main question.
+  Two corrections were learned from early posts only: the evidence counts for
+  half (retweets come in bursts), and the low, middle and high guesses are
+  shifted so that they hold as often as they should.
+  For picking the top 1% of posts early, its lead is small: 61% right at 30
+  minutes, against 57% for simply picking the biggest so far.
+  Limits: one month of Twitter in 2011, only posts that reached 50 retweets, and
+  no text, so these are not all news stories.
+
+
 8. WHAT THE RESULTS MEAN
 ------------------------
+  - The model predicts real SPREAD well, but not real stock PRICES. Knowing how
+    far a story will travel does not help if the price has already moved.
   - When prices really do follow spreading news, the model finds the remaining
     move. Waiting until about step 20 to 30 worked best.
   - It forecasts better than momentum on slow news, but its extra PROFIT over
@@ -393,6 +426,9 @@ INFLUENCE (simulated, 500 people, 5 starters, cascade model)
                                       test starting from headlines
   python daily_drift.py prices        download 10 years of daily prices
   python daily_drift.py test          test for drift over days
+  python real_spread.py data          download the Twitter posts (300 MB)
+  python real_spread.py test          predict their spread (about 5 minutes)
+  python real_spread.py examples      save 9 random posts for the website
   python daily_drift.py path          average price path after big news
   For small companies, add the word small to the three headline_events.py
   commands, then use the small_ files in data/raw with --cost 0.3
