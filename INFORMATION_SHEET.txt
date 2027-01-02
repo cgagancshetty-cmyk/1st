@@ -1,0 +1,438 @@
+INFORMATION DIFFUSION MODEL - INFORMATION SHEET
+================================================
+
+CONTENTS
+  1. What it is                     7. Results
+  2. The idea in plain words        8. What the results mean
+  3. What it uses                   9. Limits
+  4. What each file does           10. How to run it
+  5. How the model works           11. How to use your own data
+  6. How it was tested             12. Ideas for next steps
+                                   13. Word list
+
+
+1. WHAT IT IS
+-------------
+A Python program that estimates how far a piece of news has spread, and how
+much of the price move caused by that news is still to come.
+
+Short verdict: it works on simulated news, gives rough but useful forecasts of
+how real news spread on Twitter, and did NOT make money on real stock prices in five separate tests.
+Do not trade real money with it.
+
+
+2. THE IDEA IN PLAIN WORDS
+--------------------------
+News spreads a bit like a virus. A few people hear it first, they tell others,
+it speeds up, and then it slows down because most people already know.
+
+If a price moves only as people hear the news, then:
+
+    price move so far = total impact x share of people who have heard
+
+So if the news is worth +5% and 40% of people have heard it, the price should
+be up about 2%, with about 3% left. The hard part is that nobody tells you the
+total impact or the share. The model has to estimate both from noisy data.
+
+
+3. WHAT IT USES
+---------------
+Language:   Python 3 (built and tested on 3.13)
+
+Libraries:
+  numpy        fast maths on large tables of numbers
+  scipy        statistics functions and curve fitting
+  pandas       reading and writing data tables
+  matplotlib   charts
+  pytest       automatic tests
+
+No AI service, API key or paid data is needed.
+
+Data:
+  Simulated events    made by this program (see section 6)
+  Higgs Twitter data  Stanford SNAP, snap.stanford.edu/data/higgs-twitter.html
+                      563,069 Twitter actions around the July 2012 discovery
+  Stock prices        Yahoo Finance, 1-minute prices and volume, about 80 US
+                      stocks, 7 to 31 December 2026
+  GDELT news data     news articles worldwide, one file every 15 minutes, from
+                      GDELT's public Google Cloud bucket (458 files used)
+The downloaded files are not stored in the repository. real_data.py fetches
+them again. Yahoo only keeps about 30 days of 1-minute prices, so running it
+later gives different events and different results.
+
+  Small-company list  S&P 600 index members, from the pytickersymbols package
+                      (only needed to rebuild the list)
+
+  Daily prices        Yahoo Finance, 10 years, 562 small companies
+
+Ideas from published research:
+  SIR epidemic model          Kermack and McKendrick, 1927
+  Scale-free networks         Barabasi and Albert, 1999
+  Linear threshold model      Granovetter, 1978
+  Cascade models and
+  influence maximisation      Kempe, Kleinberg and Tardos, 2003
+  CELF speed-up               Leskovec and others, 2007
+
+
+4. WHAT EACH FILE DOES
+----------------------
+  infodiff/epidemic.py    SI, SIR, SIS and SIRS spreading models
+  infodiff/network.py     spreading over a social network: independent cascade,
+                          linear threshold, network SIR, influence maximisation
+  infodiff/events.py      makes simulated events and loads CSV files
+  infodiff/model.py       THE MAIN MODEL: learns, then forecasts
+  infodiff/backtest.py    tests forecasts and trading profit after costs
+  docs/index.html         the project website: open it in a browser
+  demo/index.html         the simulator from the website, on its own
+  demo/build.py           rebuilds both pages (from site.html and template.html)
+  run.py                  runs everything and saves tables and charts
+  real_data.py            downloads the real data and runs the Higgs test
+  gdelt_news.py           counts real news articles about each stock event
+  headline_events.py      finds breaking news stories, then checks the prices
+  data/small_companies.csv   590 small US companies and their search names
+  daily_drift.py          tests for price drift over days (10 years of data)
+  tests/                  18 automatic tests
+  results/                saved tables, charts and the run log
+  requirements.txt        the library list
+
+
+5. HOW THE MODEL WORKS
+----------------------
+Step 1. Draw possible spreading curves.
+  SIR rules, repeated each step:
+    new hearers   = not heard x (1 - exp(-beta x spreading))
+    lose interest = spreading x (1 - exp(-gamma))
+  beta is how fast news spreads. gamma is how fast people stop sharing it.
+  The model prepares 4,536 combinations of beta, gamma, starting share and
+  number of mentions per hearer.
+
+Step 2. Score every curve against what has been seen so far.
+  Prices:    each price change should equal impact x new hearers, plus normal
+             random noise. Noise size is measured before the news.
+  Mentions:  the count should equal the usual level plus an amount that grows
+             with new hearers. A negative binomial distribution is used since
+             real counts are more uneven than simple chance.
+  The price jump at step 0 is ignored. It has already happened, so nobody can
+  trade it.
+
+Step 3. Learn from past events.
+  From training events it learns which curves are common, how big impacts
+  usually are, and how uneven mentions are. (Method: empirical Bayes, using the
+  EM algorithm.) 10% of the belief stays spread over all curves so that unusual
+  stories are still possible.
+
+Step 4. Forecast.
+  It averages all curves, weighted by how well they fit, and reports:
+    - the share of the eventual audience reached so far
+    - the expected price move still to come, and how unsure it is
+
+How it is kept fast: everything the model needs is a running total. The first
+version added up the whole story again at every step. Now each step only adds
+what is new, the 504 curves are stored once instead of once per mention scale,
+and training works out each event's totals once and reuses them in every round.
+Timed on one computer, 118 forecasts of one story went from 471 to 29
+milliseconds and training on 200 events from 10.6 to 2.4 seconds (training also
+uses several processor cores). The answers are the same to at least 11 decimal
+places. Forecasting a single step once is not sped up as much.
+
+Why average instead of picking the best curve? Early on, many different curves
+fit equally well. Picking one gives wild answers. Averaging gives cautious ones.
+
+
+6. HOW IT WAS TESTED
+--------------------
+Simulated test, 400 events of each type (200 to learn from, 200 to test on):
+  SLOW NEWS     the price follows the news as it spreads through a 2,000-person
+                network. The simulator uses a network, not the model's own
+                formula, so the model is not simply marking its own homework.
+  INSTANT NEWS  the whole price move happens at once. Nothing is left to
+                predict, so a correct model should NOT make money here.
+
+Real test A, Higgs: using only the first hours after the CERN seminar on
+  4 July 2012, forecast how many people would join in over 88 hours.
+
+Real test B, stocks: find minutes where the price jumped over 6 times its
+  normal noise AND volume was over 5 times normal. Then forecast the next
+  moves. The rules were fixed before any result was seen, and were not
+  changed afterwards. The same 78 events were tested with two kinds of mentions:
+    B1  trading volume, as a stand-in
+    B2  real news articles from GDELT. An article counts if the company is in
+        its title or its list of organisations. Each 15-minute file is used
+        only from the moment it was really published. After a spot-check, the
+        search terms for two companies (Eli Lilly and NIO) were tightened
+        because they matched unrelated stories.
+
+Real test C, starting from headlines: this turns test B around. Instead of
+  finding price jumps and looking for news, it finds news and looks at prices.
+    - A story "breaks" when 3 different websites have carried it within an hour
+      and it was not seen before that hour. Its headline must name the company.
+    - Two headlines are the same story if they share at least 3 main words and
+      60% of the shorter headline's main words.
+    - Mentions count only articles about that same story.
+    - Only the first story per company per day is used, between 10:31 and 14:00
+      New York time, so there are prices before and after it.
+  A first version counted any burst of articles about a company. It was dropped
+  after reading the headlines, because it mixed unrelated stories and iPhone
+  resale adverts. That was decided before looking at any prices. The final rules
+  were saved in the project history before the price test was run.
+
+Real test D, small companies: the same as test C, but with the S&P 600, an index
+  of about 600 small US companies. The idea was that fewer people watch them, so
+  news might spread more slowly. Changes from test C:
+    - A story breaks at its FIRST new headline, since few sites cover them.
+    - A headline must contain the ticker or a business word. One-word names
+      always need the ticker. Early drafts matched people such as Tom Brady.
+    - Lawyer adverts and stock-profile pages are ignored.
+    - Trading costs 0.30%, because small stocks cost more to trade.
+    - Days with up to half their minutes without trades are allowed.
+  These rules were also saved before any prices were looked at.
+
+Real test E, drift over days: after big news, do small-company prices keep moving
+  the same way for weeks? Here one step is one trading day, not one minute.
+    - Returns are measured against the whole index (the fund IJR).
+    - A news day is a move over 4 times normal noise on over 3 times normal
+      volume, in a share costing at least $5, with no other news day in the 60
+      trading days before. Past earnings dates were not available for free.
+    - Trade at the close 1, 5, 10 or 20 days later and hold until day 40.
+    - Learn from news days before 2022, test on 2022 and later.
+    - Cost 0.40% per round trip, because it takes two trades: stock and index.
+    - The model may also learn from the first jump, since the question is how
+      much of the move that jump already covered.
+  These rules were saved before any drift was measured, and the test was run
+  once. Headline check for December 2026: 7 of 14 news days had a matching
+  headline, compared with about 1 in 8 random days.
+
+Rules used throughout:
+  - Forecasts only use data up to that moment (an automatic test checks this).
+  - Every trade pays a 0.10% round-trip cost (0.30% in test D
+    and 0.40% in test E).
+  - The rivals are "the price will not change" and "momentum" (the move so far
+    continues by a fixed proportion learned from training events).
+  - Real stock events on the same day are treated as related, not separate.
+
+
+7. RESULTS
+----------
+"Skill" above 0 means better than guessing "no change". 1 would be perfect.
+"Profit" is the average per event after costs, in percent. The range shows
+where the true average plausibly lies (95%).
+
+SLOW NEWS (simulated), prices + mentions
+  Step   Skill   Profit   Range              Momentum profit
+     5    0.00    0.03    -0.14 to 0.20       0.01
+    10    0.06    0.11    -0.11 to 0.35       0.09
+    20    0.23    0.47     0.27 to 0.67       0.48
+    30    0.26    0.44     0.27 to 0.61       0.37
+    45    0.19    0.25     0.13 to 0.38       0.22
+    60    0.15    0.19     0.10 to 0.28       0.13
+
+INSTANT NEWS (simulated), prices + mentions
+  Average profit was between -0.05 and +0.02 at every step: no real profit,
+  which is the correct answer.
+
+HIGGS NEWS (real). Actual total: 212,327 people
+  Hours seen   Forecast   Error    Error if you assume nobody else joins
+           6    221,521    +4%     -68%
+          12    172,111   -19%     -45%
+          24    166,185   -22%     -27%
+          48    200,155    -6%      -9%
+  The 6-hour forecast looks best, but that is probably partly luck, since the
+  12 and 24-hour forecasts had more data and did worse. This is one story only.
+
+REAL STOCKS B1, prices + trading volume. 44 events to learn, 34 to test
+  Step   Skill   Profit   Range
+     5   -4.00   -0.21    -0.53 to 0.11
+    10   -2.53   -0.21    -0.55 to 0.17
+    20   -0.51   -0.17    -0.34 to 0.02
+    30   -0.52   -0.07    -0.20 to 0.11
+    45   -0.05   -0.03    -0.25 to 0.18
+    60   -0.06    0.03    -0.12 to 0.16
+  Skill is below 0 at every step: worse than guessing "no change".
+
+REAL STOCKS B2, prices + GDELT news articles. Same events
+  Step   Skill   Profit   Range
+     5   -9.80   -0.32    -0.64 to -0.00
+    10   -0.62   -0.09    -0.40 to 0.26
+    20   -0.25   -0.09    -0.27 to 0.06
+    30   -1.69   -0.13    -0.34 to 0.09
+    45   -1.67   -0.07    -0.28 to 0.16
+    60   -0.16    0.01    -0.15 to 0.15
+  Skill is again below 0 at every step. Profit was not clearly different from
+  the volume version, or from using prices alone.
+
+  Why news counts added so little:
+    - 29 of the 78 shocks had no matching articles in the next two hours.
+    - Coverage barely changed: 1.50 articles per 15 minutes before a shock,
+      1.60 after.
+    - Only 29 of 78 shocks had more coverage after than before.
+  So most of these price jumps were not followed by a visible wave of news.
+
+REAL STOCKS C, starting from headlines. 88 stories found, 76 with full prices
+  (the other 12 lacked complete 1-minute prices). 39 to learn, 37 to test
+  Step   Skill   Profit   Range            Trades
+     5   -0.01    0.00    -0.02 to 0.03     2 of 37
+    10    0.00   -0.01    -0.03 to 0.02     2 of 37
+    20   -0.02   -0.02    -0.05 to 0.01     3 of 37
+    30   -0.03   -0.02    -0.06 to 0.01     3 of 37
+    45   -0.04   -0.03    -0.07 to 0.00     2 of 37
+    60   -0.03   -0.01    -0.02 to 0.00     1 of 37
+  Skill is close to 0 and the model almost never traded. It found nothing worth
+  trading on.
+
+  Do prices move more when a story breaks? Compared with the same stock at the
+  same time of day on days without a story:
+                                Hour before          Two hours after
+    All 76 stories              1.13x (0.93-1.34)    1.20x (0.96-1.45)
+    30 business stories         1.10x (0.88-1.34)    1.17x (0.90-1.51)
+  Moves look slightly bigger, but every range includes 1.00x, so this could be
+  chance. The headlines are listed in results/news_stories.csv.
+
+REAL STOCKS D, small companies. 67 stories found, 40 with full prices
+  21 to learn, 19 to test
+  The model made no trades at all at any step, so its profit was exactly 0.
+  Skill was between -0.01 and 0.02, no better than guessing "no change".
+
+  Size of price moves compared with quiet days:
+                                Hour before          Two hours after
+    39 stories                  1.73x (0.99-2.92)    1.16x (0.82-1.50)
+    28 business stories         1.90x (0.92-3.47)    1.34x (0.94-1.72)
+  Prices seem to have moved more BEFORE the article appeared than after it. This
+  is a hint, not proof: one stock that moved 15.7% makes up much of it.
+  After the first article, only 0.3 more articles per story appeared on average
+  in the next two hours, so there was almost no spread to follow.
+
+REAL STOCKS E, drift over days. 1,959 news days to learn, 2,136 to test
+  Average first-day jump: 15.6%
+  Average drift in the same direction, day 1 to day 40, before costs:
+    before 2022     -0.51%   (-1.38 to 0.30)
+    2022 and later  -0.14%   (-0.77 to 0.51)
+  Model profit per news day after costs (price-only model):
+    Day traded   Skill   Profit   Range
+         1       -0.08   -0.53    -1.14 to 0.11    (the main test)
+         5       -0.01   -0.31    -0.90 to 0.27
+        10       -0.04   -0.11    -0.50 to 0.27
+        20       -0.01   -0.12    -0.27 to 0.03
+  Adding volume did not help. There was no sign of drift: on average the first
+  day's jump already covered the whole move.
+
+INFLUENCE (simulated, 500 people, 5 starters, cascade model)
+  Random starters reach about 15 people. The most connected people reach about
+  43. The slower, smarter search also reaches about 43, so simply picking the
+  most connected people was just as good here.
+
+
+8. WHAT THE RESULTS MEAN
+------------------------
+  - When prices really do follow spreading news, the model finds the remaining
+    move. Waiting until about step 20 to 30 worked best.
+  - It forecasts better than momentum on slow news, but its extra PROFIT over
+    momentum is too small to be sure of. The gap could be chance.
+  - Mentions improve the forecasts, but did not clearly increase profit.
+  - Starting from news is the fairest of the stock tests, and it also found no
+    edge. Here the model mostly stayed out instead of making bad trades, which
+    is how it should behave when there is nothing to predict.
+  - On real stocks there is no sign of an edge in any of the five tests.
+  - Test E is the strongest evidence, with over 2,000 test events. A late news
+    source cannot explain it, because days are slow enough for any news to
+    arrive. These prices simply adjusted within about a day.
+  - In test E the model thought about 90% of the move was done after day 1, when
+    really it was about all of it. It always leaves some room for a slow spread,
+    so it traded too often and lost the trading costs.
+  - Small companies did not fix this. Their news hardly spreads through news
+    sites at all, and many articles report a price move that already happened.
+    The likely problem is the news source being late, not the size of the
+    company, at least for moves within a day. The likely reason is that big
+    US stocks absorb news within seconds or minutes, which is close to the
+    "instant news" case. This test did not prove that reason.
+
+
+9. LIMITS
+---------
+  - The stock sample is small. 32 of the 78 shocks happened on one day
+    (9 December 2026), and that day dominates the training half.
+  - Shocks were found from price and volume, not from real headlines, so some
+    may not be news at all.
+  - Volume is a rough stand-in for mentions. It rises for many other reasons.
+  - GDELT covers general news sites, not fast trading newswires or social media,
+    and it finds articles some minutes after they appear.
+  - Company matching is imperfect. Short names miss articles, and "Google" or
+    "Pinterest" can match stories that only mention them in passing.
+  - Many shocks at 14:00 on 9 December came at the same minute across the
+    market. A cause like that would not show up in company news counts.
+  - Early forecasts are cautious and can badly miss big moves. In the example
+    chart the model expected +0.4% and the price rose 6.9%.
+  - Test D is very small (19 test stories), so it could miss a modest edge.
+  - Test E uses big price moves to stand in for news, so some days may not be
+    news. Separating real earnings surprises could give a different answer.
+  - Test E only includes companies in the index today. Companies that failed or
+    were bought are missing, which can distort long-run results.
+  - In the headline test, three websites must carry a story before it counts.
+    Fast traders would have seen it earlier. Some stories are also noise, such
+    as an apple recipe matched to Apple, and most would not matter to investors.
+  - Real trading has gaps, spreads and delays that a flat 0.10% cost may miss.
+  - The basic model assumes one wave of news. The Higgs story followed day and
+    night cycles, which it does not include.
+  - This is a learning project, not financial advice.
+
+
+10. HOW TO RUN IT
+-----------------
+  pip install -r requirements.txt
+  python -m pytest                    run the tests
+  python run.py                       simulated study (about a minute)
+  python real_data.py higgs           real Twitter test
+  python real_data.py stocks          download prices and find shocks
+  python run.py --csv data/raw/stock_events.csv     test using volume
+  python gdelt_news.py                count real news articles for those shocks
+  python run.py --csv data/raw/stock_events.csv --mentions data/raw/stock_news.csv
+                                      test using real news
+  python headline_events.py news      find breaking stories
+  python headline_events.py prices    download prices
+  python headline_events.py events    join them and compare move sizes
+  python run.py --csv data/raw/headline_events.csv --mentions data/raw/headline_news.csv --start-max 0.5
+                                      test starting from headlines
+  python daily_drift.py prices        download 10 years of daily prices
+  python daily_drift.py test          test for drift over days
+  python daily_drift.py path          average price path after big news
+  For small companies, add the word small to the three headline_events.py
+  commands, then use the small_ files in data/raw with --cost 0.3
+  (headline_events.py has its dates written near the top. Change them to cover
+  the last 30 days, because Yahoo's 1-minute prices go back no further.)
+
+
+11. HOW TO USE YOUR OWN DATA
+----------------------------
+Make a CSV file with these columns:
+  event      a name for the story
+  step       -60 to 119, evenly spaced; 0 is when the news came out
+  mentions   number of posts or articles in that step
+  price      price at the end of that step
+  group      optional, such as the date, for events that may be related
+If your mentions come in blocks (such as every 15 minutes), put them in a second
+file with columns event, end_step and mentions, and add --mentions thatfile.csv.
+end_step is how many steps after the news the block became known; use 0 or below
+for blocks before the news.
+Put the oldest event first. At least 20 events are needed, but hundreds are
+better. Then run:  python run.py --csv yourfile.csv
+
+
+12. IDEAS FOR NEXT STEPS
+------------------------
+  - Use a faster source of mentions, such as social media posts or a newswire.
+  - Try Kalshi markets, or real earnings surprises from a paid data source.
+  - Collect events over many months instead of four weeks.
+  - Add day and night cycles.
+
+
+13. WORD LIST
+-------------
+  Backtest      testing a strategy on past data
+  Beta          how fast the news spreads
+  Gamma         how fast people stop sharing it
+  Impact        the total price move the news causes
+  Mentions      posts or articles about the news
+  Momentum      betting that the move so far will continue
+  Noise         random price movement not caused by the news
+  Step          one time unit (one minute in the stock test)
+  Training      the events the model learns from
+  Volume        number of shares traded
