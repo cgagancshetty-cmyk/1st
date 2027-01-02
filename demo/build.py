@@ -39,10 +39,12 @@ def website(page):
     with open(HERE.parent / "results" / "daily_drift_path.csv") as f:
         path = [[float(r["change"]), float(r["low"]), float(r["high"])]
                 for r in csv.DictReader(f)]
+    posts = (HERE.parent / "results" / "real_spread_examples.json").read_text()
     for mark, part in (("/*SIM-CSS*/", between(page, "/*SIM*/", "/*/SIM*/")),
                        ("<!--SIM-HTML-->", between(page, "<!--SIM-->", "<!--/SIM-->")),
                        ("<!--SET-HTML-->", between(page, "<!--SET-->", "<!--/SET-->")),
-                       ("/*SIM-JS*/", script), ("/*PATH*/null", json.dumps(path))):
+                       ("/*SIM-JS*/", script), ("/*PATH*/null", json.dumps(path)),
+                       ("/*POSTS*/null", posts)):
         if site.count(mark) != 1:
             raise ValueError(f"site.html needs exactly one {mark}")
         site = site.replace(mark, part)

@@ -1,0 +1,24 @@
+11,808 posts to learn from, 70,318 later posts to test on
+   seen  share_out  model  regression  usual_growth  no_growth  bias  in_range
+  5 min  24.700001   32.9        36.1     46.599998  75.300003   2.7      83.2
+ 15 min  40.900002   27.6        30.5     38.799999  59.099998   3.0      82.7
+ 30 min  51.500000   23.4        26.7     33.200001  48.500000   2.7      80.3
+ 1 hour  62.000000   19.6        22.7     27.400000  38.000000   2.2      79.6
+3 hours  77.400002   14.6        16.1     18.100000  22.600000   1.5      78.3
+6 hours  85.099998   10.8        11.6     13.200000  14.900000   1.1      77.7
+
+Seen for 30 minutes, typical miss on each test day (model, regression):
+  day 9: 10,299 posts   24.2%   28.0%
+  day 10: 10,726 posts   23.5%   26.9%
+  day 11: 10,030 posts   23.4%   26.1%
+  day 12: 12,167 posts   22.7%   25.8%
+  day 13: 13,799 posts   23.4%   27.2%
+  day 14: 13,297 posts   23.2%   26.5%
+
+Picking the 1% of posts that end up biggest, share picked correctly:
+  5 min    model 48%   regression 44%   biggest so far 43%
+  15 min   model 57%   regression 53%   biggest so far 52%
+  30 min   model 61%   regression 58%   biggest so far 57%
+  1 hour   model 64%   regression 63%   biggest so far 62%
+  3 hours  model 69%   regression 69%   biggest so far 69%
+  6 hours  model 75%   regression 75%   biggest so far 74%

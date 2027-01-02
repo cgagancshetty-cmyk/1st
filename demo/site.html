@@ -30,10 +30,10 @@ footer{border-top:1px solid var(--rule)}
 @media(max-width:560px){.knobs{grid-template-columns:minmax(0,1fr)}#price{height:270px}.time button{padding:8px 14px}}
 </style></head><body>
 <header class="hero"><canvas id="sky" role="img" aria-label="Dots lighting up as news spreads through a crowd"></canvas>
-<nav aria-label="Sections"><a href="#spread">How news spreads</a><a href="#simulator">Simulator</a><a href="#results">Results</a><a href="#method">The model</a></nav>
+<nav aria-label="Sections"><a href="#spread">How news spreads</a><a href="#simulator">Simulator</a><a href="#posts-real">Real posts</a><a href="#results">Stocks</a><a href="#method">The model</a></nav>
 <div class="in"><h1>News spreads like a virus. Can you trade on it?</h1>
-<p>This project models how a story passes from person to person, and tests whether that predicts stock prices. On real stocks, the answer was no.</p>
-<a class="cta main" href="#simulator">Try the simulator</a><a class="cta" href="#results">See the results</a></div></header>
+<p>This model predicts how far a real post will spread from its first minutes. It couldn’t predict real stock prices, which move too fast.</p>
+<a class="cta main" href="#posts-real">Replay real posts</a><a class="cta" href="#simulator">Try the simulator</a></div></header>
 <section class="band" id="spread"><div class="in two"><div><h2>Four ways a story can spread</h2>
 <p>These models were made for diseases. Swap “infected” for “talking about it” and they describe news.</p>
 <div class="row" id="kinds"></div><p id="kind-note" style="min-height:3.2em"></p>
@@ -46,6 +46,14 @@ footer{border-top:1px solid var(--rule)}
 <h3 style="margin-top:36px">Change the story</h3>
 <!--SET-HTML-->
 </div></section>
+<section class="band" id="posts-real" style="border-top:1px solid var(--rule)"><div class="in"><h2>Now try it on real posts</h2>
+<p>These are real Twitter posts from October 2011. Drag the timeline: the model sees only the retweets so far, and guesses how many the post will have after a week.</p>
+<div class="row" id="picks"></div>
+<div class="two" style="align-items:start"><div><svg id="replay" style="height:330px" role="img" aria-label="Retweets over a week, with the model's forecast"></svg>
+<div style="display:flex;gap:14px;align-items:center"><input type="range" id="when" style="flex:1 1 0;width:0" min="0" aria-label="Time since the post"><span id="when-text" style="white-space:nowrap"></span></div></div>
+<div><div class="says" style="margin-top:0"><div>So far<b id="r-now"></b><small class="soft">retweets</small></div><div>The model’s guess after a week<b id="r-guess"></b><small class="soft" id="r-range"></small></div><div>What really happened<b id="r-real"></b><small class="soft">retweets after a week</small></div><div>The guess was off by<b id="r-miss"></b></div></div></div></div>
+<p class="soft"><small>Nine posts drawn at random from the test set, three of each size. Some guesses miss badly, especially early on.</small></p>
+<div class="two" style="margin-top:36px"><div><h3>Tested on 70,318 posts it had never seen</h3><p>After watching a post for 30 minutes, the model’s typical guess was 23% off. It beat a strong statistical rival at all six ages tested, and on all six test days. The rules were fixed before the test posts were opened.</p><small class="soft">Every post in this data had at least 50 retweets. Data: Stanford SNAP (SEISMIC). The text of the posts isn’t included, so they aren’t all news.</small></div><div id="post-bars"></div></div></div></section>
 <section class="band fill" id="first"><div class="in two"><div><h2>Who should hear it first?</h2>
 <p>Telling five well-connected people reaches almost three times as many as telling five people at random. A much slower search for the perfect five did no better.</p>
 <small>Average people reached out of 500, in a simulated network over 1,000 runs.</small></div><div id="reach"></div></div></section>
@@ -83,6 +91,21 @@ function sir(){const box=$('sir'),W=box.clientWidth,H=box.clientHeight;if(!W)ret
   for(const k in KINDS)$('kind-'+k).setAttribute('aria-pressed',k===kind)}
 $('kinds').innerHTML=Object.keys(KINDS).map(k=>`<button id="kind-${k}">${k}</button>`).join('');
 for(const k in KINDS)$('kind-'+k).onclick=()=>{kind=k;sir()};$('k-beta').oninput=$('k-gamma').oninput=sir;
+/* Real posts */
+const RP=/*POSTS*/null;let post=3,age=4;const num=v=>Math.round(v).toLocaleString('en-US');
+const span=s=>s<5400?Math.round(s/60)+' minutes':s<172000?Math.round(s/3600)+' hours':Math.round(s/86400)+' days';
+function replay(){const box=$('replay'),W=box.clientWidth,H=box.clientHeight;if(!W)return;
+  const p=RP.posts[post],t=RP.at[age],[lo,mid,hi]=p.guess[age],now=p.path[t],real=p.path.at(-1),top=Math.max(hi,real)*1.06;
+  const x=s=>50+Math.log(Math.max(s,120)/120)/Math.log(604800/120)*(W-64),y=v=>H-26-v/top*(H-50),pts=(a,b)=>p.path.slice(a,b).map((v,k)=>`${x(RP.ends[a+k])},${y(v)}`).join(' ');
+  const mag=10**Math.floor(Math.log10(top)),gap=[.2,.5,1,2].map(m=>m*mag).find(g=>top/g<=5)||5*mag;let grid='';for(let v=0;v<=top;v+=gap)grid+=`<line x1="50" x2="${W-14}" y1="${y(v)}" y2="${y(v)}" stroke="var(--rule)"/><text x="42" y="${y(v)+4}" text-anchor="end">${num(v)}</text>`;
+  const a=x(RP.ends[t]),z=x(604800);
+  box.innerHTML=`<text x="0" y="13"><tspan ${tone('ink')}>Retweets</tspan><tspan dx="14" ${tone('teal')}>Forecast, shaded 80% range</tspan><tspan dx="14">- - real</tspan></text>${grid}<polygon points="${a},${y(now)} ${z},${y(hi)} ${z},${y(lo)}" fill="var(--teal)" opacity=".18"/><polyline points="${pts(t,RP.ends.length)}" fill="none" stroke="var(--soft)" stroke-width="2" stroke-dasharray="3 3"/><line x1="${a}" y1="${y(now)}" x2="${z}" y2="${y(mid)}" stroke="var(--teal)" stroke-width="3"/><polyline points="${x(120)},${y(0)} ${pts(0,t+1)}" fill="none" stroke="var(--ink)" stroke-width="3"/><circle cx="${a}" cy="${y(now)}" r="5" fill="var(--hot)"/>`+
+   [[600,'10 min'],[3600,'1 hour'],[86400,'1 day'],[604800,'1 week']].map(([s,n])=>`<text x="${x(s)}" y="${H-6}" text-anchor="${s>5e5?'end':'middle'}">${n}</text>`).join('');
+  $('when').max=RP.at.length-1;$('when').value=age;$('when-text').textContent=span(RP.ends[t]);$('when').setAttribute('aria-valuetext',span(RP.ends[t]));
+  $('r-now').textContent=num(now);$('r-guess').textContent=num(mid);$('r-range').textContent=`80% range: ${num(lo)} to ${num(hi)}`;$('r-real').textContent=num(real);$('r-miss').textContent=Math.round(Math.abs(mid/real-1)*100)+'%';
+  RP.posts.forEach((_,k)=>$('pick-'+k).setAttribute('aria-pressed',k===post))}
+$('picks').innerHTML=RP.posts.map((_,k)=>`<button id="pick-${k}">${['Small','Medium','Big'][k/3|0]} ${k%3+1}</button>`).join('');
+RP.posts.forEach((_,k)=>$('pick-'+k).onclick=()=>{post=k;replay()});$('when').oninput=e=>{age=+e.target.value;replay()};
 /* Real result */
 const PATH=/*PATH*/null;
 function path(){const box=$('path'),W=box.clientWidth,H=box.clientHeight;if(!W)return;
@@ -97,6 +120,7 @@ const bars=(id,rows,max,unit)=>$(id).innerHTML=rows.map(([n,v,dim])=>`<div class
 bars('reach',[['Five random people',15],['Five best-connected people',43],['Five found by slow search',43]],43,'');
 bars('speed-bars',[['Following one story, before',471,1],['Following one story, now',29]],471,' ms');
 $('speed-bars').insertAdjacentHTML('beforeend','<p class="soft"><small>118 forecasts, one per step, in Python. Training also dropped from 10.6 to 2.4 seconds, partly by using more processor cores. Results match to at least 11 decimal places.</small></p>');
-const view=new ResizeObserver(()=>{sky();sir();path()});view.observe($('sky'));view.observe($('sir'));view.observe($('path'));
+bars('post-bars',[['This model',23.4],['Strong statistical rival',26.7,1],['Assume usual growth',33.2,1],['Assume no more growth',48.5,1]],48.5,'% off');
+const view=new ResizeObserver(()=>{sky();sir();path();replay()});view.observe($('replay'));view.observe($('sky'));view.observe($('sir'));view.observe($('path'));
 }
 </script></body></html>

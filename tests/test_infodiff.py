@@ -169,3 +169,14 @@ def test_one_pass_forecasts_match_separate_ones():
         assert np.isclose(f.remaining, alone.remaining, rtol=1e-9)
         assert np.isclose(f.remaining_sd, alone.remaining_sd, rtol=1e-9)
         assert np.isclose(f.spread, alone.spread, rtol=1e-9)
+
+
+def test_spread_forecast_never_uses_the_future():
+    from real_spread import SpreadModel
+    rng = np.random.default_rng(0)
+    counts = rng.poisson(3, (40, 30)).astype(np.float32)
+    model = SpreadModel(30, sizes=6).fit(counts, rounds=2)
+    changed = counts.copy()
+    changed[:, 11:] = 999
+    assert np.allclose(model.forecast(counts, 10), model.forecast(changed, 10))
+    assert np.all(model.forecast(counts, 10)[:, 0] >= counts[:, :11].sum(1))
